@@ -11,14 +11,15 @@ test('local Worker: HTML lifecycle, isolation, order attribution, idempotency, a
   const cookie=await register(email),other=await register('other-'+email);
   await writeFile(new URL('../.wrangler/landing-qa-account.json',import.meta.url),JSON.stringify({email,password}));
   const call=async(path,method='GET',body,session=cookie)=>fetch(base+path,{method,headers:{'Content-Type':'application/json',Origin:base,...(session?{Cookie:session}:{})},...(body?{body:JSON.stringify(body)}:{})});
-  const draft={...blankLanding,title:'Fixture landing',slug:'fixture-'+uid,content_mode:'html',html_content:'<h1>Fixture</h1><script>window.unsafe=1</script><a href="#form">Form</a>',form_enabled:true};
+  const draft={...blankLanding,title:'Fixture landing',slug:'fixture-'+uid,cta_phone:'628123456789',content_mode:'html',html_content:'<h1>Fixture</h1><script>window.unsafe=1</script><a href="#form">Form</a><a href="https://wa.me/628111111111">Hubungi via WhatsApp</a>',form_enabled:true};
   const created=await call('/api/tracking/landing-pages','POST',draft);assert.equal(created.status,201,await created.clone().text());const {id}=await created.json();
   assert.equal((await fetch(base+'/lp/'+draft.slug)).status,404);
   assert.equal((await call('/api/tracking/landing-pages/'+id,'PUT',{...draft,published:true},other)).status,404);
   assert.equal((await call('/api/tracking/landing-pages/'+id,'DELETE',null,other)).status,404);
   assert.equal((await call('/api/tracking/landing-pages/'+id,'PUT',{...draft,published:true})).status,200);
   const navigation=await fetch(base+'/lp/'+draft.slug,{headers:{Accept:'text/html','Sec-Fetch-Mode':'navigate'}});assert.match(await navigation.text(),/<title>Fixture landing<\/title>/);
-  const doc=await fetch(base+'/lp/'+draft.slug+'/document'),html=await doc.text();assert.equal(doc.status,200);assert.match(doc.headers.get('content-security-policy'),/sandbox allow-scripts allow-forms/);assert.ok(!doc.headers.get('content-security-policy').includes('allow-same-origin'));assert.ok(!html.includes('window.unsafe'));assert.match(html,/name="address"/);assert.match(html,/name="contact_consent"/);assert.ok(!html.includes('href="#form" target="_blank"'));
+  const doc=await fetch(base+'/lp/'+draft.slug+'/document'),html=await doc.text();assert.equal(doc.status,200);assert.match(doc.headers.get('content-security-policy'),/sandbox allow-scripts allow-forms/);assert.ok(!doc.headers.get('content-security-policy').includes('allow-same-origin'));assert.ok(!html.includes('window.unsafe'));assert.match(html,/name="address"/);assert.match(html,/name="contact_consent"/);assert.ok(!html.includes('href="#form" target="_blank"'));assert.ok(!html.includes('https://wa.me/628111111111'));
+  const wrapper=await (await fetch(base+'/lp/'+draft.slug)).text();assert.match(wrapper,/whatsapp:"628123456789"/);assert.match(wrapper,/Alamat lengkap:/);assert.match(wrapper,/location\.assign\(redirect\)/);
   const event={kind:'lead',event_id:'lp-'+crypto.randomUUID(),fields:{name:'Order Fixture',phone:'6281200000000',address:'Alamat QA lokal',contact_consent:true},marketing:false,query:'?utm_source=meta&utm_campaign=fixture'};
   assert.equal((await fetch(base+'/lp/'+draft.slug+'/events',{method:'POST',headers:{'Content-Type':'application/json',Origin:'null'},body:JSON.stringify(event)})).status,403);
   const endpoint='/lp/'+draft.slug+'/events';assert.equal((await call(endpoint,'POST',event,'')).status,200);

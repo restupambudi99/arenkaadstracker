@@ -11,8 +11,12 @@ test('HTML pages preserve content, allow no WhatsApp, and reject invalid sizes o
   assert.throws(()=>parseLanding({...draft,slug:'../api/me'}));
   assert.throws(()=>parseLanding({...draft,html_content:'x'.repeat(200001)}));
   assert.throws(()=>parseLanding({...draft,cta_phone:'123'}));
+  assert.throws(()=>parseLanding({...draft,form_enabled:true}));
+  assert.equal(parseLanding({...draft,form_enabled:true,cta_phone:'628123456789'}).form_enabled,true);
   assert.match(landingMarkup({...blankLanding,title:'<script>x</script>'}),/&lt;script&gt;/);
   assert.equal(landingExtras(blankLanding),'');
+  assert.equal(landingExtras({...blankLanding,cta_phone:'628123456789'}),'');
+  assert.doesNotMatch(landingExtras({...blankLanding,form_enabled:true,cta_phone:'628123456789'}),/Hubungi via WhatsApp|data-arenka-wa/);
 });
 test('order submissions validate contact consent and address, never trust arbitrary event kinds',()=>{
   const input={kind:'lead',event_id:'lp-'+crypto.randomUUID(),fields:{name:'QA',phone:'+62 812 0000 0000',address:'Alamat fixture',contact_consent:true}};
