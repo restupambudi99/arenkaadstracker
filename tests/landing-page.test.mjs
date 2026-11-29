@@ -36,6 +36,20 @@ test('AI uses workspace provider server-side, returns proposal, and rejects trun
     truncated=true;assert.equal((await req()).status,502);
   }finally{globalThis.fetch=original;}
 });
+test('9Router combo list is exposed without credentials and selected combo is sent unchanged',async()=>{
+  const original=globalThis.fetch,queries=[];
+  const app=createCsPoint({encrypt:async v=>v,decrypt:async()=> 'fixture-key'}).api;
+  const {Hono}=await import('hono');
+  const wrapper=new Hono();wrapper.use('*',async(c,next)=>{c.set('workspaceId','workspace-fallback');await next();});wrapper.route('/',app);
+  const env={SESSION_SECRET:'fixture-secret',AUTH_RATE:{limit:async()=>({success:true})},DB:{prepare(sql){return {bind(...args){queries.push({sql,args});return {first:async()=>({router_url:'https://fixture.invalid/v1',model:'Fallback',api_key_cipher:'encrypted',gateway_url:'',gateway_token_cipher:''}),run:async()=>({meta:{changes:1}})};}};}}};
+  let requestBody;
+  globalThis.fetch=async(url,options)=>{if(url.endsWith('/models'))return Response.json({data:[{id:'Fallback'},{id:'Hermesollama'}]});requestBody=JSON.parse(options.body);return Response.json({choices:[{message:{content:'<h1>Edited</h1>'},finish_reason:'stop'}]});};
+  try{
+    const models=await wrapper.request('http://test/ai/models',{},env);assert.equal(models.status,200);assert.deepEqual(await models.json(),{models:['Fallback','Hermesollama']});
+    const saved=await wrapper.request('http://test/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'Fallback'})},env);assert.equal(saved.status,200);
+    const edit=await wrapper.request('http://test/ai/landing-edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({html:'<h1>Original</h1>',instruction:'Change headline'})},env);assert.equal(edit.status,200);assert.equal(requestBody.model,'Fallback');assert.equal(requestBody.messages[0].content.includes('optional email'),false);assert.ok(queries.every(({args})=>args.includes('workspace-fallback')));
+  }finally{globalThis.fetch=original;}
+});
 test('website CAPI shares Pixel event ID, honors consent, and excludes postal address',async()=>{
   for(const marketing of [false,true]){
     const queued=[],delivered=[],waits=[],eventId='lp-'+crypto.randomUUID();
