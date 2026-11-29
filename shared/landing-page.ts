@@ -30,9 +30,8 @@ export function landingExtras(page: LandingDraft) {
     ${page.form_enabled?`<form data-arenka-form style="display:grid;gap:12px;margin-top:20px">
       <h2 style="margin:0">Form pemesanan</h2>
       <label>Nama<input name="name" required maxlength="120" style="display:block;width:100%;box-sizing:border-box;padding:12px"></label>
-      <label>Nomor WhatsApp<input name="phone" type="tel" required pattern="[+0-9 ()-]{8,30}" placeholder="628123456789" style="display:block;width:100%;box-sizing:border-box;padding:12px"></label>
-      <label>Alamat<textarea name="address" required maxlength="1000" rows="3" style="display:block;width:100%;box-sizing:border-box;padding:12px"></textarea></label>
-      <label>Email (opsional)<input name="email" type="email" maxlength="254" style="display:block;width:100%;box-sizing:border-box;padding:12px"></label>
+      <label>Nomor WhatsApp yang dapat dihubungi<input name="phone" type="tel" autocomplete="tel" required pattern="[+0-9 ()-]{8,30}" placeholder="628123456789" style="display:block;width:100%;box-sizing:border-box;padding:12px"></label>
+      <label>Alamat lengkap beserta patokan rumah<textarea name="address" autocomplete="street-address" required maxlength="1000" rows="3" placeholder="Jalan, nomor rumah, RT/RW, kelurahan, kecamatan, kota, kode pos, dan patokan rumah" style="display:block;width:100%;box-sizing:border-box;padding:12px"></textarea></label>
       <label><input type="checkbox" name="contact_consent" required> Saya bersedia dihubungi mengenai pesanan ini.</label>
       <button type="submit" style="padding:12px;background:#225c57;color:white;border:0;border-radius:8px">Kirim pesanan</button>
       <p data-arenka-status role="status" aria-live="polite"></p>

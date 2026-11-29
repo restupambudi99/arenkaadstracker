@@ -18,8 +18,8 @@ export function emdashMarketingTemplate(page: LandingDraft) {
   <section id="faq" class="container section faq"><div><h2 class="section-headline">Pertanyaan pelanggan</h2><p>[Sesuaikan bagian ini dengan pertanyaan yang benar-benar diterima pelanggan Anda.]</p></div><div class="faq__list"><details class="card"><summary class="faq__question">[Pertanyaan tentang produk Anda]</summary><div class="faq__answer"><p>[Jawaban berdasarkan informasi produk Anda]</p></div></details></div></section>
   <section id="pesan" class="container section contact"><div><h2 class="section-headline">Form pemesanan</h2><p>Isi data Anda. Tim kami akan menghubungi Anda melalui WhatsApp untuk konfirmasi pesanan.</p></div><div class="card contact__card"><form data-arenka-form class="order-form">
     <label>Nama lengkap<input name="name" autocomplete="name" required maxlength="120"></label>
-    <label>Nomor WhatsApp<input name="phone" type="tel" autocomplete="tel" placeholder="628123456789" pattern="[+0-9 ()-]{8,30}" required></label>
-    <label>Alamat lengkap<textarea name="address" autocomplete="street-address" rows="4" maxlength="1000" required></textarea></label>
+    <label>Nomor WhatsApp yang dapat dihubungi<input name="phone" type="tel" autocomplete="tel" placeholder="628123456789" pattern="[+0-9 ()-]{8,30}" required></label>
+    <label>Alamat lengkap beserta patokan rumah<textarea name="address" autocomplete="street-address" placeholder="Jalan, nomor rumah, RT/RW, kelurahan, kecamatan, kota, kode pos, dan patokan rumah" rows="4" maxlength="1000" required></textarea></label>
     <label class="consent"><input type="checkbox" name="contact_consent" required>Saya bersedia dihubungi mengenai pesanan ini.</label>
     <button type="submit" class="btn">Kirim pesanan</button><p data-arenka-status role="status" aria-live="polite"></p>
   </form></div></section>
