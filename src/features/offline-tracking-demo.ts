@@ -6,8 +6,8 @@ const adSpecs = [
   { name: 'Video Jamaah Bercerita', campaign: 'CTWA | Umroh Desember', adset: 'Broad 30–55 | Jabodetabek', spend: 626487, results: 76, clicks: 240, plays: 7200, thruplays: 4300 },
   { name: 'Gambar Jadwal Keberangkatan', campaign: 'CTWA | Umroh Desember', adset: 'Broad 30–55 | Jabodetabek', spend: 400412, results: 22, clicks: 90, plays: 0, thruplays: 0 },
   { name: 'Gambar Promo DP 0', campaign: 'CTWA | Promo Oktober', adset: 'Interest Properti & KPR', spend: 337766, results: 6, clicks: 55, plays: 0, thruplays: 0 },
-  { name: 'Carousel Tipe Unit', campaign: 'CTWA | Promo Oktober', adset: 'Interest Properti & KPR', spend: 329446, results: 21, clicks: 83, plays: 0, thruplays: 0 },
-  { name: 'Video FAQ Akad', campaign: 'CTWA | Umroh Desember', adset: 'Retarget IG Engagers', spend: 325466, results: 15, clicks: 68, plays: 13800, thruplays: 12800 },
+  { name: 'Carousel Tipe Unit', campaign: 'CTWA | Promo Oktober', adset: 'Interest Properti & KPR', spend: 329446, results: 15, clicks: 83, plays: 0, thruplays: 0 },
+  { name: 'Video FAQ Akad', campaign: 'CTWA | Promo Oktober', adset: 'Retarget IG Engagers', spend: 325466, results: 21, clicks: 68, plays: 13800, thruplays: 12800 },
 ];
 const dates = Array.from({ length: 7 }, (_, index) => `2026-11-${String(index + 16).padStart(2, '0')}`);
 const allocate = (value: number, index: number, count: number) => Math.floor(value / count) + (index < value % count ? 1 : 0);
@@ -41,7 +41,7 @@ export const offlineDemoBreakdowns: BreakdownRow[] = [
   breakdownRow('placement', 'Instagram · Feed', 1172601, 37500, 356, 104, 0),
   breakdownRow('placement', 'Instagram · Stories', 896695, 28800, 284, 104, 1),
   breakdownRow('placement', 'Facebook · Feed', 827718, 26500, 252, 55, 2),
-  breakdownRow('placement', 'Audience Network · Native, banner and interstitial', 551812, 17586, 160, 28, 3),
+  breakdownRow('placement', 'Audience Network · Native, banner and interstitial', 551812, 17586, 160, 0, 3),
   breakdownRow('age', '25–34', 1410000, 45100, 445, 136, 4),
   breakdownRow('age', '35–44', 1230000, 39300, 379, 111, 5),
   breakdownRow('age', '45–54', 808826, 25986, 228, 44, 6),
