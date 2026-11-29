@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {writeFile} from 'node:fs/promises';
+import {blankLanding} from '../shared/landing-page.ts';
+
+const base=process.env.LP_TEST_BASE;
+test('local Worker: HTML lifecycle, isolation, order attribution, idempotency, and shared settings',{skip:!base},async()=>{
+  assert.ok(/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(base),'Integration fixtures must run locally');
+  const uid=crypto.randomUUID(),password=crypto.randomUUID()+'Aa1!',email=`landing-${uid}@example.invalid`;
+  const register=async(email)=>{const response=await fetch(base+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json',Origin:base},body:JSON.stringify({email,password,workspace:'Landing QA'})});assert.equal(response.status,200,await response.clone().text());return response.headers.get('set-cookie').split(';')[0];};
+  const cookie=await register(email),other=await register('other-'+email);
+  await writeFile(new URL('../.wrangler/landing-qa-account.json',import.meta.url),JSON.stringify({email,password}));
+  const call=async(path,method='GET',body,session=cookie)=>fetch(base+path,{method,headers:{'Content-Type':'application/json',Origin:base,...(session?{Cookie:session}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  const draft={...blankLanding,title:'Fixture landing',slug:'fixture-'+uid,content_mode:'html',html_content:'<h1>Fixture</h1><script>window.unsafe=1</script><a href="#form">Form</a>',form_enabled:true};
+  const created=await call('/api/tracking/landing-pages','POST',draft);assert.equal(created.status,201,await created.clone().text());const {id}=await created.json();
+  assert.equal((await fetch(base+'/lp/'+draft.slug)).status,404);
+  assert.equal((await call('/api/tracking/landing-pages/'+id,'PUT',{...draft,published:true},other)).status,404);
+  assert.equal((await call('/api/tracking/landing-pages/'+id,'DELETE',null,other)).status,404);
+  assert.equal((await call('/api/tracking/landing-pages/'+id,'PUT',{...draft,published:true})).status,200);
+  const navigation=await fetch(base+'/lp/'+draft.slug,{headers:{Accept:'text/html','Sec-Fetch-Mode':'navigate'}});assert.match(await navigation.text(),/<title>Fixture landing<\/title>/);
+  const doc=await fetch(base+'/lp/'+draft.slug+'/document'),html=await doc.text();assert.equal(doc.status,200);assert.match(doc.headers.get('content-security-policy'),/sandbox allow-scripts allow-forms/);assert.ok(!doc.headers.get('content-security-policy').includes('allow-same-origin'));assert.ok(!html.includes('window.unsafe'));assert.match(html,/name="address"/);assert.match(html,/name="contact_consent"/);assert.ok(!html.includes('href="#form" target="_blank"'));
+  const event={kind:'lead',event_id:'lp-'+crypto.randomUUID(),fields:{name:'Order Fixture',phone:'6281200000000',address:'Alamat QA lokal',contact_consent:true},marketing:false,query:'?utm_source=meta&utm_campaign=fixture'};
+  assert.equal((await fetch(base+'/lp/'+draft.slug+'/events',{method:'POST',headers:{'Content-Type':'application/json',Origin:'null'},body:JSON.stringify(event)})).status,403);
+  const endpoint='/lp/'+draft.slug+'/events';assert.equal((await call(endpoint,'POST',event,'')).status,200);
+  const duplicate=await call(endpoint,'POST',event,'');assert.equal((await duplicate.json()).duplicate,true);
+  const leads=await (await call('/api/leads?q=Order%20Fixture')).json();const rows=Array.isArray(leads)?leads:leads.leads;assert.equal(rows.length,1);assert.equal(rows[0].address,event.fields.address);assert.equal(rows[0].source,'meta');assert.equal(rows[0].campaign,'fixture');
+  const otherPages=await (await call('/api/tracking/landing-pages','GET',null,other)).json();assert.equal(otherPages.pages.length,0);
+  assert.equal((await call('/api/cspoint/ai/landing-edit','POST',{html:'<h1>A</h1>',instruction:'Edit'})).status,409);
+  await call('/api/meta-capi/settings','PUT',{pixel_id:'12345678',currency:'USD',ad_leads_only:false,include_ctwa_clid:false});
+  await call('/api/meta-capi/settings','PUT',{pixel_id:'87654321',test_event_code:'TEST123',consent:true});
+  const meta=await (await call('/api/meta-capi/settings')).json();assert.equal(meta.currency,'USD');assert.equal(meta.ad_leads_only,false);assert.equal(meta.include_ctwa_clid,false);assert.equal(meta.pixel_id,'87654321');
+  assert.equal((await call('/api/tracking/landing-pages/'+id,'DELETE')).status,200);assert.equal((await fetch(base+'/lp/'+draft.slug)).status,404);
+});

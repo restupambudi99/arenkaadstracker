@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "test:landing": "node --test tests/landing-page.test.mjs tests/landing-page.integration.mjs",
     "test:cspoint": "node --test tests/cspoint.test.mjs tests/meta-capi.test.mjs shared/cspoint/*.test.mjs services/cspoint-gateway/test/*.test.mjs",
     "test:offline": "node --test tests/offline-tracking.test.mjs tests/offline-analysis-metrics.test.mjs tests/cspoint.test.mjs",
     "dev": "vite",
