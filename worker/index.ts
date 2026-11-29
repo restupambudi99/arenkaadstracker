@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { createLandingPages } from "./landing-pages.ts";
+import { createGoogleSheets, prepareSheetDelivery } from "./google-sheets.ts";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { pbkdf2 } from "node:crypto";
 import { createCsPoint } from "./cspoint/index.ts";
@@ -74,6 +75,7 @@ const csPoint = createCsPoint({ encrypt: encryptSecret, decrypt: decryptSecret }
   emitWorkspaceEvent(c,wid,'lead.created',{id:saved.id,name:saved.name,phone:saved.phone,status:'Masuk WA',source:'WhatsApp QR'});
   return {id:saved.id,created:true};
 });
+const googleSheets=createGoogleSheets({encrypt:encryptSecret,decrypt:decryptSecret});
 app.route("/cspoint-bridge", csPoint.bridge);
 
 app.use("/api/*", async (c, next) => {
@@ -216,7 +218,8 @@ app.use("/api/*", async (c, next) => {
 
 app.get("/api/me", c => json(c, { workspace: c.get("workspace") }));
 app.route("/api/cspoint", csPoint.api);
-const landingPages = createLandingPages({deliverMeta:deliverMetaEvent,emit:emitWorkspaceEvent});
+app.route("/api/google-sheets",googleSheets.api);
+const landingPages = createLandingPages({deliverMeta:deliverMetaEvent,emit:emitWorkspaceEvent,prepareSheet:input=>prepareSheetDelivery({...input,encrypt:encryptSecret}),deliverSheet:(c,eventId)=>googleSheets.deliver(c,eventId)});
 app.route("/api/tracking/landing-pages", landingPages.api);
 app.route("/lp", landingPages.publicPages);
 app.put("/api/workspace",async c=>{const body=await c.req.json<{name?:string}>().catch(()=>({} as {name?:string})),name=String(body.name??"").trim();if(name.length<2||name.length>80)return json(c,{error:"Nama workspace harus terdiri dari 2–80 karakter."},400);const result=await c.env.DB.prepare("UPDATE workspaces SET name=? WHERE id=? AND owner_id=?").bind(name,c.get("workspaceId"),c.get("userId")).run();return result.meta.changes?json(c,{workspace:{...c.get("workspace"),name}}):json(c,{error:"Workspace tidak ditemukan."},404)});

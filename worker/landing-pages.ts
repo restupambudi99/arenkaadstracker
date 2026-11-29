@@ -9,6 +9,8 @@ type Page = LandingDraft & {id:string;workspace_id:string};
 type Dependencies = {
   deliverMeta:(c:any,wid:string,eventId:string,pixelId:string,cipher:string,payload:unknown)=>Promise<void>;
   emit:(c:any,wid:string,event:string,data:Record<string,unknown>)=>void;
+  prepareSheet:(input:{db:D1Database;workspaceId:string;eventId:string;payload:Record<string,unknown>;secret?:string})=>Promise<D1PreparedStatement|null>;
+  deliverSheet:(c:any,eventId:string)=>Promise<unknown>;
 };
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin'};
 const boolFields=['form_enabled','pixel_enabled','capi_enabled','published'] as const;
@@ -115,12 +117,18 @@ export function createLandingPages(deps:Dependencies) {
     }
     const batch=[c.env.DB.prepare('INSERT INTO landing_page_submissions(workspace_id,page_id,event_id,event_name) VALUES(?,?,?,?)').bind(wid,page.id,event.eventId,eventName)];
     if(leadId)batch.push(c.env.DB.prepare("INSERT INTO leads(id,workspace_id,name,phone,email,address,status,source,campaign,landing_page,visitor_id,follow_up_note) VALUES(?,?,?,?,?,?,'Prospek',?,?,?,?,?)").bind(leadId,wid,event.name,event.phone,event.email||null,event.address,source,utm('campaign'),pageUrl,event.eventId,'Alamat pesanan: '+event.address));
+    let sheetQueued=false;
+    if(leadId){
+      const sheetStatement=await deps.prepareSheet({db:c.env.DB,workspaceId:wid,eventId:event.eventId,secret:c.env.SESSION_SECRET,payload:{event_id:event.eventId,created_at:new Date().toISOString(),lead_id:leadId,landing_page:page.title,slug:page.slug,name:event.name,phone:event.phone,address:event.address,source,campaign:utm('campaign'),medium:utm('medium'),content:utm('content'),term:utm('term')}});
+      if(sheetStatement){batch.push(sheetStatement);sheetQueued=true;}
+    }
     batch.push(c.env.DB.prepare('INSERT INTO events(id,workspace_id,lead_id,event_name,page_url,source,medium,campaign,content,term,payload) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),wid,leadId,eventName,pageUrl,source,utm('medium'),utm('campaign'),utm('content'),utm('term'),JSON.stringify({landing_page_id:page.id,event_id:event.eventId,marketing_consent:event.marketing})));
     if(delivery)batch.push(c.env.DB.prepare("INSERT INTO meta_capi_events(id,workspace_id,lead_id,event_name,event_id,payload) VALUES(?,?,?,'Lead',?,?)").bind(crypto.randomUUID(),wid,leadId,event.eventId,JSON.stringify(delivery.payload)));
     try{await c.env.DB.batch(batch);}catch(error){const exists=await c.env.DB.prepare('SELECT event_id FROM landing_page_submissions WHERE workspace_id=? AND event_id=?').bind(wid,event.eventId).first();if(exists)return c.json({ok:true,duplicate:true});throw error;}
     if(leadId){
       deps.emit(c,wid,'lead.created',{id:leadId,name:event.name,phone:event.phone,status:'Prospek',source});
       if(delivery)c.executionCtx.waitUntil(deps.deliverMeta(c,wid,event.eventId,delivery.pixel,delivery.cipher,delivery.payload));
+      if(sheetQueued)c.executionCtx.waitUntil(deps.deliverSheet(c,event.eventId));
     }
     return c.json({ok:true,event_id:event.eventId});
   });
