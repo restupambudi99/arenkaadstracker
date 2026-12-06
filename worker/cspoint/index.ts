@@ -6,6 +6,8 @@ import { composeReply } from '../../shared/cspoint/compose-reply.mjs';
 import { buildAiMessages } from '../../shared/cspoint/prompt.mjs';
 import { rankKnowledge } from '../../shared/cspoint/knowledge.mjs';
 import { parseTariffText, resolveShipping } from '../../shared/cspoint/shipping.mjs';
+import { confirmedOrder } from '../../shared/cspoint/confirmed-order.mjs';
+import { greetingCode } from '../../shared/cspoint/ctwa-codes.mjs';
 
 type Bindings = {DB: D1Database; SESSION_SECRET?: string; AUTH_RATE: RateLimit};
 type Variables = {workspaceId: string; userId: string};
@@ -14,7 +16,7 @@ type Settings = {router_url: string; model: string; api_key_cipher: string; gate
 type Row = {id: string; name: string; data: string; created_at: string; updated_at: string};
 type ThreadItem = {id: string; text: string; outgoing: boolean; source?: string};
 type Cipher = {encrypt: (value:string,secret:string)=>Promise<string>; decrypt:(value:string,secret:string)=>Promise<string>};
-type QrLeadInput = {name:string;phone:string;ctwa_clid:string|null};
+type QrLeadInput = {name:string;phone:string;ctwa_clid:string|null;greeting:string;message_id:string};
 const defaults: Settings = {router_url:'',model:'Hermesollama',api_key_cipher:'',gateway_url:'',gateway_token_cipher:''};
 const meta = (row: Row, full = false) => {
   const data = JSON.parse(row.data);
@@ -63,7 +65,7 @@ async function records(c: C, kind: Kind, workspace = c.get('workspaceId')) {
 async function provider(c: C, cipher: Cipher, config: Settings, path: string, payload?: unknown) {
   if (!config.router_url || !config.api_key_cipher) throw new HTTPException(409,{message:'Simpan URL dan API key 9Router terlebih dahulu.'});
   const response = await fetch(config.router_url+path,{method:payload?'POST':'GET',redirect:'manual',signal:AbortSignal.timeout(25000),headers:{Authorization:`Bearer ${await cipher.decrypt(config.api_key_cipher,secret(c))}`,'Content-Type':'application/json'},...(payload?{body:JSON.stringify(payload)}:{})}).catch(()=>{throw new HTTPException(502,{message:'9Router tidak dapat dihubungi.'})});
-  if (!response.ok) throw new HTTPException(502,{message:response.status===401?'API key 9Router ditolak.':`9Router mengembalikan status ${response.status}.`});
+  if (!response.ok) throw new HTTPException(502,{message:response.status===401?'API key 9Router ditolak.':response.status===404?`Model atau combo "${config.model}" tidak tersedia di 9Router (404). Buka Pengaturan CSPoint, muat daftar model, lalu pilih nama yang tersedia.`:`9Router mengembalikan status ${response.status}.`});
   const raw = await responseText(response,250000);
   try { return JSON.parse(raw); } catch { throw new HTTPException(502,{message:'Respons 9Router bukan JSON.'}); }
 }
@@ -83,13 +85,14 @@ async function draft(c: C, cipher: Cipher, workspace: string, instance: string, 
     }},
   });
   if (!result.text) throw result.error ?? new HTTPException(502,{message:'Draf AI tidak tersedia.'});
-  return {reply:result.text.slice(0,4000),guarded:!!result.guarded,model:config.model};
+  const order=confirmedOrder(thread,{instructions:currentAgent.instructions,products,references:knowledge,shipping:result.context?.shipping});
+  return {reply:result.text.slice(0,4000),guarded:!!result.guarded,model:config.model,order};
 }
 function errorHandler(error: Error, c: C) {
   return c.json({error:error instanceof HTTPException?error.message:'Modul CSPoint gagal memproses permintaan.'},error instanceof HTTPException?error.status:500);
 }
 
-export function createCsPoint(cipher: Cipher, onQrLead:(context:any,workspace:string,input:QrLeadInput)=>Promise<{id:string;created:boolean}> = async()=>{throw new HTTPException(503,{message:'Penerimaan lead WhatsApp belum tersedia.'})}) {
+export function createCsPoint(cipher: Cipher, onQrLead:(context:any,workspace:string,input:QrLeadInput)=>Promise<{id:string;created:boolean}> = async()=>{throw new HTTPException(503,{message:'Penerimaan lead WhatsApp belum tersedia.'})}, onQrOrder:(context:any,workspace:string,leadId:string,order:any)=>Promise<unknown> = async()=>null) {
   const api = new Hono<{Bindings:Bindings;Variables:Variables}>();
   const bridge = new Hono<{Bindings:Bindings;Variables:Variables}>();
   api.onError(errorHandler);
@@ -211,7 +214,7 @@ export function createCsPoint(cipher: Cipher, onQrLead:(context:any,workspace:st
     if(!/^[1-9]\d{7,14}$/.test(phone))throw new HTTPException(400,{message:'Nomor WhatsApp tidak valid.'});
     const ctwa=text(input.ctwa_clid,500,'ctwa_clid');
     if(ctwa&&(ctwa.length>500||/[\u0000-\u001f\u007f]/.test(ctwa)))throw new HTTPException(400,{message:'ctwa_clid tidak valid.'});
-    const result=await onQrLead(c,workspace,{name,phone,ctwa_clid:ctwa||null});
+    const result=await onQrLead(c,workspace,{name,phone,ctwa_clid:ctwa||null,greeting:text(input.greeting,4000,'Greeting'),message_id:text(input.message_id,160,'ID pesan')});
     return c.json(result,result.created?201:200);
   });
   bridge.post('/:workspace/reply',async c=>{
@@ -231,7 +234,16 @@ export function createCsPoint(cipher: Cipher, onQrLead:(context:any,workspace:st
     });
     const result=await draft(c,cipher,workspace,instance,thread);
     if (!(await agent(c,workspace,instance)).enabled) return c.json({reply:null,reason:'disabled'});
-    return c.json(result);
+    let tracking=null;
+    if(input.phone!==undefined){
+      const phone=text(input.phone,30,'Nomor WhatsApp',true);
+      if(!/^[1-9]\d{7,14}$/.test(phone))throw new HTTPException(400,{message:'Nomor WhatsApp tidak valid.'});
+      const greeting=[...thread].reverse().find(item=>!item.outgoing&&greetingCode(item.text))??thread.find(item=>!item.outgoing);
+      const lead=await onQrLead(c,workspace,{name:text(input.name,120,'Nama'),phone,ctwa_clid:null,greeting:greeting?.text??'',message_id:greeting?`${instance}:${greeting.id}`:''});
+      if(result.order)tracking=await onQrOrder(c,workspace,lead.id,{...result.order,confirmation_key:`${instance}:${result.order.confirmation_key}`});
+    }
+    const {order,...reply}=result;
+    return c.json({...reply,tracking});
   });
   return {api,bridge};
 }

@@ -16,16 +16,19 @@ const data=resolve(process.env.DATA_DIR||'./data');
 await mkdir(data,{recursive:true,mode:0o700});
 const dbPath=join(data,'cspoint.sqlite'),messages=openMessages(dbPath),db=new DatabaseSync(dbPath),state=openAutomation(db);
 db.exec('CREATE TABLE IF NOT EXISTS arenka_identity(id INTEGER PRIMARY KEY CHECK(id=1),workspace TEXT NOT NULL)');
+db.exec('CREATE TABLE IF NOT EXISTS arenka_phone_links(instance TEXT NOT NULL,jid TEXT NOT NULL,phone TEXT NOT NULL,PRIMARY KEY(instance,jid))');
 db.prepare('INSERT OR IGNORE INTO arenka_identity VALUES(1,?)').run(workspace);
 if(db.prepare('SELECT workspace FROM arenka_identity WHERE id=1').get().workspace!==workspace) throw new Error('DATA_DIR belongs to another workspace. Use a separate empty directory.');
 const logger=pino({level:'silent'});
 async function reportIncomingLead(number,jid,message) {
-  const digits=String(jid||'').split('@')[0].replace(/\D/g,'');
+  const digits=jid.endsWith('@s.whatsapp.net')?jid.split('@')[0]:db.prepare('SELECT phone FROM arenka_phone_links WHERE instance=? AND jid=?').get(number.id,jid)?.phone;
+  if(!digits)return;
   if(digits.length<7||digits.length>16)return;
   const context=message.message?.extendedTextMessage?.contextInfo||message.message?.imageMessage?.contextInfo||message.message?.videoMessage?.contextInfo||{};
   const ad=context.externalAdReply||{};
   const clid=String(context.ctwaClid||context.ctwa_clid||ad.ctwaClid||ad.ctwa_clid||'').trim().slice(0,500);
-  const response=await fetch(`${origin.replace(/\/$/,'')}/cspoint-bridge/${encodeURIComponent(workspace)}/lead`,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({name:String(message.pushName||digits).slice(0,120),phone:digits,ctwa_clid:clid||null})});
+  const content=normalizeMessageContent(message.message);
+  const response=await fetch(`${origin.replace(/\/$/,'')}/cspoint-bridge/${encodeURIComponent(workspace)}/lead`,{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({name:String(message.pushName||digits).slice(0,120),phone:digits,ctwa_clid:clid||null,greeting:String(content?.conversation||content?.extendedTextMessage?.text||'').slice(0,4000),message_id:`${number.id}:${message.key.id}`})});
   if(!response.ok)throw new Error(`Arenka lead endpoint status ${response.status}`);
 }
 async function sendText(number,jid,text,source) {
@@ -36,7 +39,8 @@ async function sendText(number,jid,text,source) {
   return result.key.id;
 }
 const respond=createResponder({state,messages,sendText,callReply:async(instance,thread)=>{
-  const response=await fetch(`${origin.replace(/\/$/,'')}/cspoint-bridge/${encodeURIComponent(workspace)}/reply`,{method:'POST',redirect:'error',signal:AbortSignal.timeout(60000),headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({instance,thread:thread.map(m=>({id:m.id,text:m.text.slice(0,4000),outgoing:!!m.outgoing,source:m.source}))})});
+  const last=thread.findLast(item=>!item.outgoing),phone=last?.jid.endsWith('@s.whatsapp.net')?last.jid.split('@')[0]:db.prepare('SELECT phone FROM arenka_phone_links WHERE instance=? AND jid=?').get(instance,last?.jid??'')?.phone;
+  const response=await fetch(`${origin.replace(/\/$/,'')}/cspoint-bridge/${encodeURIComponent(workspace)}/reply`,{method:'POST',redirect:'error',signal:AbortSignal.timeout(60000),headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({instance,phone,name:last?.name,thread:thread.map(m=>({id:m.id,text:m.text.slice(0,4000),outgoing:!!m.outgoing,source:m.source}))})});
   if(!response.ok)throw new Error(`Arenka reply endpoint status ${response.status}`);
   const result=await response.json();
   return typeof result.reply==='string'?result.reply:null;
@@ -47,6 +51,8 @@ const numbers=await openNumbers({sessionDir:join(data,'session'),makeSocket:asyn
     for(const message of batch) {
       const jid=message.key?.remoteJid,content=normalizeMessageContent(message.message),text=content?.conversation||content?.extendedTextMessage?.text;
       if(!jid || !message.key?.id || !text || !/\@(s\.whatsapp\.net|lid)$/.test(jid))continue;
+      const alt=String(message.key.remoteJidAlt||'');
+      if(jid.endsWith('@lid')&&/^[1-9]\d{7,14}@s\.whatsapp\.net$/.test(alt))db.prepare('INSERT INTO arenka_phone_links VALUES(?,?,?) ON CONFLICT(instance,jid) DO UPDATE SET phone=excluded.phone').run(number.id,jid,alt.split('@')[0]);
       const outgoing=!!message.key.fromMe,timestamp=Number(message.messageTimestamp)*1000||Date.now();
       // Only registered outbound IDs establish AI/CS provenance; historical echoes remain unknown.
       const source=outgoing?messages.outboundSource(message.key.id,jid,number.id):'unknown';

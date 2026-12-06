@@ -131,3 +131,50 @@ test('CSPoint QR bridge creates an idempotent lead and stores only within author
   assert.equal((await request('/cspoint-bridge/b/lead',{user:null,method:'POST',headers:{Authorization:'Bearer '+token},body:{name:'Cross',phone:'628123456789'}})).status,401);
   sqlite.close();
 });
+
+
+test('QR greeting creates ad Lead and confirmed AI order sends one hashed Purchase without WABA',async()=>{
+  const {sqlite,request,cs,pending}=fixture(),token='fixture-gateway-token-long-enough',prior=globalThis.fetch;
+  const payloads=[];
+  globalThis.fetch=async(url,options)=>{
+    if(String(url).includes('graph.facebook.com')){payloads.push(JSON.parse(options.body));return Response.json({events_received:1,fbtrace_id:'test-only'});}
+    return Response.json({choices:[{message:{content:'Siap Kak, pesanan akan diproses admin.'},finish_reason:'stop'}]});
+  };
+  try{
+    await cs('/settings',{method:'PUT',body:{gateway_url:'https://wa.arenka.biz.id',gateway_token:token,router_url:'https://router.arenka.biz.id/v1',api_key:'fixture-router-key',model:'Fallback'}});
+    sqlite.prepare("INSERT INTO cs_agents(workspace_id,instance,assistant_name,instructions,enabled) VALUES('a','default','Kak','Koyo Kaki harga Rp50.000. Gratis ongkir Pulau Jawa.',1)").run();
+    await request('/api/meta-capi/settings',{method:'PUT',body:{pixel_id:'123456789',access_token:'fixture-meta-secret',auto_lead:true,auto_purchase:true,ad_leads_only:true,consent:true}});
+    const incoming={name:'Rina Putri',phone:'628123456789',greeting:'Halo (AdsKyV1)',message_id:'default:greeting'};
+    for(let i=0;i<2;i++)assert.ok((await request('/cspoint-bridge/a/lead',{user:null,method:'POST',headers:{Authorization:'Bearer '+token},body:incoming})).ok);
+    await Promise.all(pending);
+    const lead=sqlite.prepare("SELECT * FROM leads WHERE workspace_id='a'").get();assert.equal(lead.ctwa_ad_code,'ADSKYV1');assert.equal(lead.ctwa_clid,null);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM ctwa_ad_codes').get().n,1);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM ctwa_ad_touches').get().n,1);
+    assert.equal(payloads.length,1);assert.equal(payloads[0].data[0].event_name,'Lead');
+    const thread=[
+      {id:'greeting',text:'Halo (AdsKyV1)',outgoing:false},
+      {id:'details',text:'Nama: Rina Putri\nAlamat: Jalan Kenanga 12, Kecamatan Melati, Kota Bandung\nPatokan: Samping masjid Al Ikhlas\nSaya pesan Koyo Kaki, 2 pcs',outgoing:false},
+      {id:'recap',source:'ai',outgoing:true,text:'Nama: Rina Putri\nAlamat: Jalan Kenanga 12, Kecamatan Melati, Kota Bandung\nPatokan: Samping masjid Al Ikhlas\nProduk: Koyo Kaki\nJumlah: 2 pcs\nTotal: Rp100.000\nBalas YA PESAN jika sudah benar.'},
+      {id:'confirmed',text:'YA PESAN',outgoing:false},
+    ];
+    const body={instance:'default',phone:incoming.phone,name:incoming.name,thread};
+    for(let i=0;i<2;i++){
+      const response=await request('/cspoint-bridge/a/reply',{user:null,method:'POST',headers:{Authorization:'Bearer '+token},body});
+      assert.equal(response.status,200,await response.clone().text());assert.equal((await response.json()).tracking.recorded,true);
+    }
+    await Promise.all(pending);
+    const order=sqlite.prepare("SELECT * FROM ctwa_orders WHERE workspace_id='a'").get();assert.equal(order.value,100000);assert.equal(order.origin,'ai');assert.ok(order.confirmed_at);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM ctwa_orders').get().n,1);
+    assert.equal(sqlite.prepare('SELECT value FROM leads WHERE id=?').get(lead.id).value,100000);
+    assert.equal(payloads.filter(p=>p.data[0].event_name==='Purchase').length,1);
+    const purchase=payloads.find(p=>p.data[0].event_name==='Purchase').data[0];assert.equal(purchase.action_source,'chat');assert.equal(purchase.custom_data.ad_code,'ADSKYV1');assert.equal(purchase.custom_data.value,100000);
+    assert.equal(purchase.user_data.ph.length,64);assert.equal(purchase.user_data.ctwa_clid,undefined);assert.ok(!JSON.stringify(purchase).includes('Jalan Kenanga'));
+    assert.equal((await request('/api/ctwa/orders/'+order.id,{user:'b',method:'PATCH',body:{status:'shipped',tracking_number:'TEST123'}})).status,404);
+    await request('/api/ctwa/orders/'+order.id,{method:'PATCH',body:{status:'shipped',tracking_number:'TEST123'}});
+    await request('/api/ctwa/orders/'+order.id,{method:'PATCH',body:{status:'received'}});await Promise.all(pending);
+    assert.equal(payloads.filter(p=>p.data[0].event_name==='Purchase').length,1);
+    assert.equal(sqlite.prepare('SELECT value FROM leads WHERE id=?').get(lead.id).value,100000);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM meta_capi_events WHERE workspace_id='b'").get().n,0);
+    assert.equal((await request('/cspoint-bridge/b/reply',{user:null,method:'POST',headers:{Authorization:'Bearer '+token},body})).status,401);
+  }finally{globalThis.fetch=prior;sqlite.close();}
+});
