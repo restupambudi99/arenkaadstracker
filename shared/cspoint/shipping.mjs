@@ -66,6 +66,22 @@ export function parseTariffText(text) {
       regions.push(region);
     }
   }
+  // PDF tables preserve column gaps during extraction (province, regency, district, price).
+  const tableRegions = new Map();
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const columns = line.trim().split(/\s{2,}|\t+/).filter(Boolean);
+    if (columns.length !== 4 || !/^(?:Rp\.?\s*[\d.,]+|Konfirmasi)$/i.test(columns[3])) continue;
+    const [provinceName, regency, district, price] = columns;
+    if (!district || /\d/.test(district) || /provinsi|kabupaten\/kota|kecamatan\/distrik/i.test(provinceName)) continue;
+    const key = normalizePlace(provinceName + ' ' + regency);
+    let tableRegion = tableRegions.get(key);
+    if (!tableRegion) {
+      tableRegion = {type:'Kabupaten/Kota',name:titleCase(regency),province:titleCase(provinceName),value:null,confirm:true,entries:[]};
+      tableRegions.set(key,tableRegion);regions.push(tableRegion);
+    }
+    const confirm = /^konfirmasi$/i.test(price);
+    entries.push({district,regency,region:tableRegion,province:titleCase(provinceName),value:confirm?null:Number(price.replace(/\D/g,'')),confirm});
+  }
   for (const entry of entries) entry.region?.entries.push(entry);
   return { entries, regions, cautions: cautionAreas(flat) };
 }
