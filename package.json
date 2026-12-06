@@ -15,6 +15,7 @@
     "db:remote": "wrangler d1 migrations apply arenka-tracker --remote"
   },
   "dependencies": {
+    "@antv/g2": "^5.4.9",
     "@fontsource-variable/dm-sans": "^5.2.6",
     "@fontsource/ibm-plex-mono": "^5.2.6",
     "class-variance-authority": "^0.7.1",

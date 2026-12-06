@@ -57,3 +57,6 @@ Perbarui docs/PROGRESS.md dan Notion sesudah setiap unit perubahan yang berarti,
 
 ## Pembaruan autentikasi 6 Desember 2026
 Migration terakhir 0030; Worker 6da0c6a6-22cf-499a-aaaa-c7c076bb77fc. Dua akun pemilik sudah admin pada workspace sama dan login produksi teruji. Panel login baru di src/features/auth. Email reset belum berhasil dikirim (503); jangan menyatakan tuntas. Diagnosis log produksi memerlukan persetujuan setelah auto-review menolak wrangler tail. Baca docs/AUTH_ADMIN_2026-12-06.md untuk bukti dan langkah berikutnya. Jangan memprovisikan ulang password tanpa permintaan pemilik.
+
+## Report bulanan terbaru
+Menu Report /reports/daily; migration terakhir 0031, Worker 98e8f760-843f-48c8-ba11-ad76b1502f59. Baca docs/REPORT_MONTHLY_2026-12-06.md sebelum mengubah perhitungan cohort/ROAS dan impor penerimaan. Biaya Meta masih import/paste, tidak ada OAuth Insights baru. Impor pengiriman tidak mengirim Purchase ulang. Kredensial dan data pelanggan tidak dicatat dalam dokumen ini. Tugas email reset sebelumnya masih 503.

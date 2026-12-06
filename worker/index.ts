@@ -1,3 +1,4 @@
+import { createReconciliation } from './reconciliation.ts';
 import { Hono } from "hono";
 import { greetingCode } from '../shared/cspoint/ctwa-codes.mjs';
 import { createLandingPages } from "./landing-pages.ts";
@@ -555,6 +556,8 @@ app.post("/api/offline-tracking/reports/:id/breakdowns",async c=>{
 });
 app.delete("/api/offline-tracking/reports/:id/breakdowns/:fileId",async c=>{const result=await c.env.DB.prepare("DELETE FROM offline_tracking_breakdown_files WHERE id=? AND report_id=? AND workspace_id=?").bind(c.req.param("fileId"),c.req.param("id"),c.get("workspaceId")).run();return result.meta.changes?json(c,{ok:true}):json(c,{error:"File breakdown tidak ditemukan."},404)});
 app.delete("/api/offline-tracking/reports/:id",async c=>{const result=await c.env.DB.prepare("DELETE FROM offline_tracking_reports WHERE id=? AND workspace_id=?").bind(c.req.param("id"),c.get("workspaceId")).run();return result.meta.changes?json(c,{ok:true}):json(c,{error:"Laporan Offline Tracking tidak ditemukan."},404)});
+app.route("/api/reconciliation",createReconciliation());
+
 app.get("/api/report", async c=>{
   const from=c.req.query("from")??new Date(Date.now()-29*86400000).toISOString().slice(0,10),to=c.req.query("to")??new Date().toISOString().slice(0,10),wid=c.get("workspaceId"),mode=c.req.query("mode")==="events"?"events":"realtime";
   if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)return json(c,{error:"Rentang tanggal laporan tidak valid."},400);

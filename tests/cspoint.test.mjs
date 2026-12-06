@@ -199,3 +199,27 @@ test('second workspace admin shares data and reset tokens are single-use and rev
  assert.equal((await request('/api/auth/login',{user:null,method:'POST',body:{email:'admin2@test.invalid',password:'Old-QA-Password!'}})).status,401);
  sqlite.close();
 });
+
+test('monthly reconciliation keeps lead cohorts, verified Meta, costs and receipts isolated and idempotent',async()=>{
+ const {sqlite,request}=fixture();
+ for(const [id,address] of [['one','Alamat lengkap'],['two','Alamat pending'],['three','']])sqlite.prepare("INSERT INTO leads(id,workspace_id,name,source,address,first_seen,ctwa_ad_code) VALUES(?,'a',?,'WhatsApp QR',?,'2026-10-31T18:00:00Z','ADSKYV1')").run(id,id,address);
+ sqlite.prepare("INSERT INTO leads(id,workspace_id,name,source,first_seen) VALUES('foreign','b','Private','WhatsApp QR','2026-11-01')").run();
+ sqlite.prepare("INSERT INTO ctwa_orders(id,workspace_id,lead_id,ctwa_clid,product_name,quantity,value,address,confirmed_at,tracking_number) VALUES('order-one','a','one','','Produk',1,100000,'Alamat','2026-11-01','RESI-1')").run();
+ for(const [id,event,payload] of [['purchase','Purchase','{}'],['view','ViewContent','{}'],['test','Purchase','{"test_event_code":"TEST"}']])sqlite.prepare("INSERT INTO meta_capi_events(id,workspace_id,lead_id,event_name,event_id,payload,status,response_status,events_received) VALUES(?,'a',?,?,?,?,'sent',200,1)").run(id,id==='test'?'two':'one',event,id,payload);
+ const path='/api/reconciliation?from=2026-11-01&to=2026-11-02';
+ let report=await(await request(path)).json();assert.equal(report.totals.leads,3);assert.equal(report.totals.closing,1);assert.equal(report.totals.view_only,1);assert.equal(report.totals.address_pending,1);assert.equal(report.totals.purchase_sent,1);assert.equal(report.totals.roas,null);
+ assert.equal((await request('/api/reconciliation/meta-daily',{method:'POST',body:{rows:[{day:'2026-11-01',spend:30000,meta_leads:4},{day:'2026-11-02',spend:0}]}})).status,200);
+ sqlite.prepare("INSERT INTO ad_costs(id,workspace_id,platform,campaign,spend,spend_date) VALUES('cost','a','Meta','Campaign',99000,'2026-11-01')").run();
+ report=await(await request(path)).json();assert.equal(report.totals.cost,30000);assert.equal(report.totals.roas,100000/30000);assert.equal(report.days[0].leads,3);assert.equal(report.days[0].meta_leads,4);
+ const receipt={rows:[{order_id:'order-one',day:'2026-11-05',net_value:60000,status:'received'}]};
+ assert.equal((await request('/api/reconciliation/receipts',{method:'POST',body:{...receipt,preview:true}})).status,200);assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM report_receipts').get().n,0);
+ assert.equal((await request('/api/reconciliation/receipts',{user:'b',method:'POST',body:receipt})).status,400);
+ for(let i=0;i<2;i++)assert.equal((await request('/api/reconciliation/receipts',{method:'POST',body:receipt})).status,200);
+ report=await(await request(path)).json();assert.equal(report.totals.real_roas,2);assert.equal(report.days[0].received_revenue,60000);assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM report_receipts').get().n,1);assert.equal(sqlite.prepare("SELECT status FROM ctwa_orders WHERE id='order-one'").get().status,'received');assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM meta_capi_events').get().n,3);
+ assert.equal((await request('/api/reconciliation/receipts',{method:'POST',body:{rows:[receipt.rows[0],{...receipt.rows[0],order_id:'missing'}]}})).status,400);
+ assert.equal((await request('/api/reconciliation/receipts',{method:'POST',body:{rows:[{...receipt.rows[0],status:'returned'}]}})).status,200);
+ report=await(await request(path)).json();assert.equal(report.totals.received_revenue,0);assert.equal(report.totals.revenue,0);
+ assert.equal((await request('/api/reconciliation?from=2026-02-30&to=2026-03-01')).status,400);assert.equal((await request(path,{user:null})).status,401);
+ const other=await(await request(path,{user:'b'})).json();assert.equal(other.totals.leads,1);assert.equal(other.totals.cost,0);assert.equal(other.totals.received_revenue,0);
+ sqlite.close();
+});

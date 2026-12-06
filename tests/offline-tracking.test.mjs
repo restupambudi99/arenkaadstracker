@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readMetaExport,guessOfflineMapping,buildOfflineRows,parseOfflineNumber,parseOfflineDate} from '../src/features/offline-tracking-parser.ts';
+import {readMetaExport,guessOfflineMapping,buildOfflineRows,parseOfflineNumber,parseOfflineDate,readReportTable,reportTableText} from '../src/features/offline-tracking-parser.ts';
 
 test('CSV parser finds Meta header after preamble and preserves quoted campaign names',async()=>{
   const file=new File(['Meta Ads export\nAccount; A\nDay;Campaign name;Ad set name;Ad name;Amount spent (IDR);Impressions;Link clicks;Results\n2026-11-01;"Promo; November";Broad;Video ""A"";103862;3369;44;14\n'],'meta.csv');
@@ -16,4 +16,11 @@ test('Meta export numbers and dates honor Indonesian and English formats',()=>{
 test('English Meta header aliases map to report metrics',()=>{
   const mapping=guessOfflineMapping(['Day','Campaign name','Ad set name','Ad name','Amount spent (USD)','Impressions','Reach','Frequency','Link clicks','Results','Cost per result','3-second video plays','ThruPlays']);
   assert.equal(mapping.spend,'Amount spent (USD)');assert.equal(mapping.link_clicks,'Link clicks');assert.equal(mapping.video_3s,'3-second video plays');assert.equal(mapping.thruplays,'ThruPlays');
+});
+
+test('report spreadsheet paste preserves tab-separated IDs and receipt values without Meta-specific headers',async()=>{
+ const text='ID pesanan\tTanggal status\tNilai diterima\tStatus\norder-one\t2026-12-06\t149000\tditerima';
+ const pasted=reportTableText(text);assert.deepEqual(pasted.headers,['ID pesanan','Tanggal status','Nilai diterima','Status']);assert.equal(pasted.values[0][0],'order-one');
+ const parsed=await readReportTable(new File([text],'receipt.tsv'));assert.deepEqual(parsed,pasted);
+ await assert.rejects(()=>readReportTable(new File(['x'],'receipt.html')));assert.throws(()=>reportTableText('only a header'));
 });
