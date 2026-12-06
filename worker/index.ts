@@ -171,12 +171,12 @@ app.post("/api/auth/login", async c => {
     const [salt, expected] = row.password_hash.split(":");
     matches = !!salt && await derive(body.password ?? "", decode(salt)) === expected;
   } catch (error) {
-    console.error("Password verification failed", error instanceof Error ? error.name : "unknown");
+    console.error("Password verification failed", error instanceof Error ? `${error.name}: ${error.message.replace(/https?:\/\/\S+/g, "[url]").replace(/[A-Za-z0-9_-]{40,}/g, "[redacted]").slice(0, 240)}` : "unknown");
     return json(c, { error: "Autentikasi sementara tidak tersedia." }, 500);
   }
   if (!matches) return json(c, { error: "Email atau kata sandi tidak cocok." }, 401);
   try { await session(c, row.id, row.session_version); }
-  catch (error) { console.error("Session creation failed", error instanceof Error ? error.name : "unknown"); return json(c, { error: "Autentikasi sementara tidak tersedia." }, 500); }
+  catch (error) { console.error("Session creation failed", error instanceof Error ? `${error.name}: ${error.message.replace(/https?:\/\/\S+/g, "[url]").replace(/[A-Za-z0-9_-]{40,}/g, "[redacted]").slice(0, 240)}` : "unknown"); return json(c, { error: "Autentikasi sementara tidak tersedia." }, 500); }
   return json(c, { ok: true });
 });
 
@@ -215,7 +215,7 @@ app.post("/api/auth/forgot-password", async c => {
       await c.env.EMAIL.send(emailContent);
       sent = true;
     } catch (error) {
-      console.error("Cloudflare reset email delivery failed", error instanceof Error ? error.name : "unknown");
+      console.error("Cloudflare reset email delivery failed", error instanceof Error ? `${error.name}: ${error.message.replace(/https?:\/\/\S+/g, "[url]").replace(/[A-Za-z0-9_-]{40,}/g, "[redacted]").slice(0, 240)}` : "unknown");
     }
   }
   if (!sent && c.env.RESEND_API_KEY) {
@@ -227,7 +227,7 @@ app.post("/api/auth/forgot-password", async c => {
       });
       sent = response.ok;
     } catch (error) {
-      console.error("Resend reset email delivery failed", error instanceof Error ? error.name : "unknown");
+      console.error("Resend reset email delivery failed", error instanceof Error ? `${error.name}: ${error.message.replace(/https?:\/\/\S+/g, "[url]").replace(/[A-Za-z0-9_-]{40,}/g, "[redacted]").slice(0, 240)}` : "unknown");
     }
   }
   if (!sent) {
@@ -266,20 +266,20 @@ app.use("/api/*", async (c, next) => {
     if (!decoded.sub || decoded.exp < Date.now()) throw new Error();
     const account = await c.env.DB.prepare("SELECT session_version FROM users WHERE id=?").bind(decoded.sub).first<{ session_version: number }>();
     if (!account || decoded.ver !== account.session_version) throw new Error();
-    const workspace = await c.env.DB.prepare("SELECT id,name,public_key,currency FROM workspaces WHERE owner_id=? ORDER BY created_at LIMIT 1").bind(decoded.sub).first<Variables["workspace"]>();
+    const workspace = await c.env.DB.prepare("SELECT w.id,w.name,w.public_key,w.currency FROM workspaces w WHERE w.owner_id=? OR EXISTS(SELECT 1 FROM workspace_admins a WHERE a.workspace_id=w.id AND a.user_id=?) ORDER BY (w.owner_id=?) DESC,w.created_at LIMIT 1").bind(decoded.sub,decoded.sub,decoded.sub).first<Variables["workspace"]>();
     if (!workspace) throw new Error();
     c.set("userId", decoded.sub); c.set("workspaceId", workspace.id); c.set("workspace", workspace);
     await next();
   } catch { return json(c, { error: "Sesi tidak valid." }, 401); }
 });
 
-app.get("/api/me", c => json(c, { workspace: c.get("workspace") }));
+app.get("/api/me", c => json(c, { workspace: c.get("workspace"),role:"admin" }));
 app.route("/api/cspoint", csPoint.api);
 app.route("/api/google-sheets",googleSheets.api);
 const landingPages = createLandingPages({deliverMeta:deliverMetaEvent,emit:emitWorkspaceEvent,prepareSheet:input=>prepareSheetDelivery({...input,encrypt:encryptSecret}),deliverSheet:(c,eventId)=>googleSheets.deliver(c,eventId)});
 app.route("/api/tracking/landing-pages", landingPages.api);
 app.route("/lp", landingPages.publicPages);
-app.put("/api/workspace",async c=>{const body=await c.req.json<{name?:string}>().catch(()=>({} as {name?:string})),name=String(body.name??"").trim();if(name.length<2||name.length>80)return json(c,{error:"Nama workspace harus terdiri dari 2–80 karakter."},400);const result=await c.env.DB.prepare("UPDATE workspaces SET name=? WHERE id=? AND owner_id=?").bind(name,c.get("workspaceId"),c.get("userId")).run();return result.meta.changes?json(c,{workspace:{...c.get("workspace"),name}}):json(c,{error:"Workspace tidak ditemukan."},404)});
+app.put("/api/workspace",async c=>{const body=await c.req.json<{name?:string}>().catch(()=>({} as {name?:string})),name=String(body.name??"").trim();if(name.length<2||name.length>80)return json(c,{error:"Nama workspace harus terdiri dari 2–80 karakter."},400);const result=await c.env.DB.prepare("UPDATE workspaces SET name=? WHERE id=?").bind(name,c.get("workspaceId")).run();return result.meta.changes?json(c,{workspace:{...c.get("workspace"),name}}):json(c,{error:"Workspace tidak ditemukan."},404)});
 app.get("/api/tracking/domains",async c=>{const rows=await c.env.DB.prepare("SELECT id,hostname,created_at FROM custom_domains WHERE workspace_id=? ORDER BY created_at DESC").bind(c.get("workspaceId")).all();return json(c,{domains:rows.results,dns_target:"trackers.arenka.biz.id"})});
 app.post("/api/tracking/domains",async c=>{const body=await c.req.json<{hostname?:string}>().catch(()=>({} as {hostname?:string})),hostname=String(body.hostname??"").trim().toLowerCase().replace(/\.$/,"");if(hostname.length>253||!hostname.includes(".")||!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(hostname))return json(c,{error:"Masukkan hostname valid tanpa https://, port, path, atau wildcard."},400);if(["arenka.biz.id","trackers.arenka.biz.id"].includes(hostname))return json(c,{error:"Domain tracker Arenka tidak perlu ditambahkan sebagai domain kustom."},400);const domainId=id();try{await c.env.DB.prepare("INSERT INTO custom_domains(id,workspace_id,hostname) VALUES(?,?,?)").bind(domainId,c.get("workspaceId"),hostname).run()}catch(error){if(error instanceof Error&&error.message.includes("UNIQUE constraint failed"))return json(c,{error:"Domain ini sudah ada di workspace."},409);throw error}return json(c,{id:domainId,hostname,dns_target:"trackers.arenka.biz.id",status:"pending"},201)});
 app.delete("/api/tracking/domains/:id",async c=>{const result=await c.env.DB.prepare("DELETE FROM custom_domains WHERE id=? AND workspace_id=?").bind(c.req.param("id"),c.get("workspaceId")).run();return result.meta.changes?json(c,{ok:true}):json(c,{error:"Domain tidak ditemukan."},404)});

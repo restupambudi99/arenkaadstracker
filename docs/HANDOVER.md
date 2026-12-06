@@ -54,3 +54,6 @@ Saat handover terdapat perubahan lokal tak terkait pada migrations 0006–0011 (
 ## Penyimpanan wajib
 
 Perbarui docs/PROGRESS.md dan Notion sesudah setiap unit perubahan yang berarti, termasuk konfigurasi/deploy/perbaikan data. Commit/push hanya file terkait. Tulis hash, hasil validasi, versi deploy, risiko/batas dan langkah berikutnya. Jika salah satu tujuan simpan gagal, gunakan catatan pengganti di Git, nyatakan tertunda, dan sinkronkan kembali saat akses pulih. Tidak ada integrasi sinkronisasi latar belakang yang dibuat.
+
+## Pembaruan autentikasi 6 Desember 2026
+Migration terakhir 0030; Worker 6da0c6a6-22cf-499a-aaaa-c7c076bb77fc. Dua akun pemilik sudah admin pada workspace sama dan login produksi teruji. Panel login baru di src/features/auth. Email reset belum berhasil dikirim (503); jangan menyatakan tuntas. Diagnosis log produksi memerlukan persetujuan setelah auto-review menolak wrangler tail. Baca docs/AUTH_ADMIN_2026-12-06.md untuk bukti dan langkah berikutnya. Jangan memprovisikan ulang password tanpa permintaan pemilik.

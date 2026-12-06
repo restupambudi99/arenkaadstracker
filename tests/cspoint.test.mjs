@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
-import {createHmac} from 'node:crypto';
+import {createHmac,pbkdf2Sync} from 'node:crypto';
 import app from '../worker/index.ts';
 
 function fixture() {
@@ -23,7 +23,7 @@ function fixture() {
   const pending=[];
   const request=(path,{user='a',method='GET',body,headers={}}={})=>app.fetch(new Request('https://arenka.test'+path,{method,headers:{...(user?{Cookie:cookie(user)}:{}),'Content-Type':'application/json',...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{waitUntil(promise){pending.push(promise)}});
   const cs=(path,options)=>request('/api/cspoint'+path,options);
-  return {sqlite,request,cs,pending};
+  return {sqlite,request,cs,pending,env};
 }
 test('Offline Tracking imports daily Meta metrics and enforces workspace boundaries',async()=>{
   const {sqlite,request}=fixture();
@@ -177,4 +177,25 @@ test('QR greeting creates ad Lead and confirmed AI order sends one hashed Purcha
     assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM meta_capi_events WHERE workspace_id='b'").get().n,0);
     assert.equal((await request('/cspoint-bridge/b/reply',{user:null,method:'POST',headers:{Authorization:'Bearer '+token},body})).status,401);
   }finally{globalThis.fetch=prior;sqlite.close();}
+});
+
+
+test('second workspace admin shares data and reset tokens are single-use and revoke old sessions',async()=>{
+ const {sqlite,request,env}=fixture();
+ const salt=Buffer.alloc(16,42),hash=salt.toString('base64url')+':'+pbkdf2Sync('Old-QA-Password!',salt,100000,32,'sha256').toString('base64url');
+ sqlite.prepare('INSERT INTO users(id,email,password_hash) VALUES(?,?,?)').run('admin2','admin2@test.invalid',hash);
+ sqlite.prepare('INSERT INTO workspace_admins(workspace_id,user_id) VALUES(?,?)').run('a','admin2');
+ const me=await (await request('/api/me',{user:'admin2'})).json();assert.equal(me.workspace.id,'a');assert.equal(me.role,'admin');
+ assert.equal((await (await request('/api/me',{user:'b'})).json()).workspace.id,'b');
+ const sent=[];env.APP_ORIGIN='https://arenka.test';env.RESET_EMAIL_FROM='no-reply@arenka.test';env.EMAIL={send:async content=>{sent.push(content);return {messageId:'fixture'};}};
+ const response=await request('/api/auth/forgot-password',{user:null,method:'POST',body:{email:'admin2@test.invalid'}});assert.equal(response.status,200);assert.equal(sent.length,1);
+ const unknown=await request('/api/auth/forgot-password',{user:null,method:'POST',body:{email:'unknown@test.invalid'}});assert.equal(unknown.status,200);assert.equal(sent.length,1);
+ const token=new URL(sent[0].text.match(/https:\/\/arenka.test\/reset-password\?token=([A-Za-z0-9_-]+)/)[0]).searchParams.get('token');
+ assert.equal((await request('/api/auth/reset-password',{user:null,method:'POST',body:{token,password:'New-QA-Password!'}})).status,200);
+ assert.equal((await request('/api/auth/reset-password',{user:null,method:'POST',body:{token,password:'Other-QA-Password!'}})).status,400);
+ assert.equal((await request('/api/me',{user:'admin2'})).status,401);
+ assert.equal((await request('/api/me',{user:'a'})).status,200);
+ assert.equal((await request('/api/auth/login',{user:null,method:'POST',body:{email:'admin2@test.invalid',password:'New-QA-Password!'}})).status,200);
+ assert.equal((await request('/api/auth/login',{user:null,method:'POST',body:{email:'admin2@test.invalid',password:'Old-QA-Password!'}})).status,401);
+ sqlite.close();
 });

@@ -30,3 +30,6 @@ Worker terakhir: 7c4f2415-4f11-4dea-99f9-707a40200f8c. Migration terakhir: 0029.
 ## Format entri selanjutnya
 
 Tanggal/waktu lokal; perubahan dan alasan; status; bukti validasi; commit; deployment bila ada; batas/risiko; langkah berikutnya; status pembaruan Notion. Jangan menyimpan data pribadi pelanggan atau secret. Catat Notion tertunda di sini bila konektor tidak tersedia.
+
+## 6 Desember 2026 — Login dan dua admin
+Panel autentikasi diperbarui menggunakan design-taste-frontend; migration 0030 dan dua admin workspace sama sudah diterapkan. Kedua login produksi 200 dengan role admin. Build dan 32 tes berhasil. Worker 6da0c6a6-22cf-499a-aaaa-c7c076bb77fc. Email reset masih 503 dari provider; diagnosis log ditolak auto-review dan menunggu persetujuan spesifik. Lihat docs/AUTH_ADMIN_2026-12-06.md. Notion diperbarui pada halaman proyek yang sama. Kredensial tidak disimpan dalam dokumentasi.

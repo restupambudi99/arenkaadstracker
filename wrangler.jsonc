@@ -23,7 +23,7 @@
     {
       "name": "EMAIL",
       "allowed_sender_addresses": ["no-reply@arenka.biz.id"],
-      "allowed_destination_addresses": ["restupambudi1991@gmail.com"]
+      "allowed_destination_addresses": ["restupambudi1991@gmail.com", "arenkabiz.id@gmail.com"]
     }
   ],
   "d1_databases": [
@@ -35,7 +35,8 @@
     }
   ],
   "vars": {
-    "APP_ORIGIN": "https://trackers.arenka.biz.id"
+    "APP_ORIGIN": "https://trackers.arenka.biz.id",
+    "RESET_EMAIL_FROM": "no-reply@arenka.biz.id"
   },
   "compatibility_flags": [
     "nodejs_compat"
