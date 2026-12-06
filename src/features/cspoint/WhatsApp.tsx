@@ -5,34 +5,75 @@ import { Select } from '../../components/ui/select';
 import { csApi, errorMessage, write } from './api';
 import { Dialog, ErrorBox, Field } from './Records';
 
-type NumberSlot={id:string;label:string;phone:string;status:string;notice?:string};
+type NumberSlot={id:string;label:string;phone:string;status:string;notice?:string;lastClose?:{code:number|null;at:number;reason:string}|null};
 type Label={id:string;name:string;color:string};
 type Conversation={jid:string;instance:string;name:string;text:string;unreadCount:number;labels:Label[];aiPaused:boolean};
 type Message={id:string;text:string;outgoing:number;timestamp:number;status:number;source:string};
 const gw=<T,>(path:string,options?:RequestInit)=>csApi<T>('/gateway/'+path,options);
 const statusNames:Record<string,string>={idle:'Belum terhubung',connecting:'Menghubungkan',connected:'Terhubung',awaiting_scan:'Menunggu scan QR',disconnected:'Terputus',logged_out:'Keluar dari perangkat'};
 
-export function WhatsAppPage({go}:{go:(path:string)=>void}) {
-  const [numbers,setNumbers]=useState<NumberSlot[]|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[qr,setQr]=useState<{id:string;image:string}|null>(null),[disconnect,setDisconnect]=useState<NumberSlot|null>(null),[confirmation,setConfirmation]=useState(''),[notice,setNotice]=useState('');
+export function WhatsAppPage({go,showInbox=true}:{go:(path:string)=>void;showInbox?:boolean}) {
+  const [numbers,setNumbers]=useState<NumberSlot[]|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[pairing,setPairing]=useState<string|null>(null),[disconnect,setDisconnect]=useState<NumberSlot|null>(null),[confirmation,setConfirmation]=useState(''),[notice,setNotice]=useState('');
   const reload=useCallback(async()=>{setError('');try{const result=await gw<{numbers:NumberSlot[]}>('numbers');setNumbers(result.numbers);}catch(e){setError(errorMessage(e));}},[]);
   useEffect(()=>{void reload();},[reload]);
   useEffect(()=>{if(!numbers)return;const timer=setInterval(()=>{if(document.visibilityState==='visible')void reload();},10000);return()=>clearInterval(timer);},[!!numbers,reload]);
-  const action=async(path:string,data?:unknown)=>{setBusy(true);setError('');try{await gw(path,write('POST',data??{}));setNotice('Permintaan diproses. Status diperbarui otomatis.');await reload();}catch(e){setError(errorMessage(e));}finally{setBusy(false);}};
-  const showQr=async(id:string)=>{setBusy(true);setError('');try{const result=await gw<{image:string}>(`qr?number=${id}`);if(!result.image.startsWith('data:image/png;base64,'))throw new Error('Gambar QR tidak valid.');setQr({id,image:result.image});}catch(e){setError(errorMessage(e));}finally{setBusy(false);}};
-  useEffect(()=>{
-    const pending=numbers?.find(number=>number.status==='awaiting_scan');
-    if(pending&&!qr&&!busy)void showQr(pending.id);
-    if(qr&&numbers?.some(number=>number.id===qr.id&&number.status==='connected')){
-      setQr(null);
-      setNotice('WhatsApp berhasil terhubung.');
-    }
-  },[numbers]);
+  const addNumber=async()=>{setBusy(true);setError('');try{const result=await gw<NumberSlot>('numbers',write('POST',{}));setPairing(result.id);await reload();}catch(e){setError(errorMessage(e));}finally{setBusy(false);}};
+  const connected=useCallback(()=>{setNotice('WhatsApp berhasil terhubung.');void reload();},[reload]);
   return <section className="cs-module"><div className="cs-heading"><div><h2>Nomor WhatsApp (Instance)</h2><p>Hubungkan hingga 10 nomor. Scan QR melalui WhatsApp, Perangkat tertaut, Tautkan perangkat.</p></div><div className="cs-row-actions"><Button variant="secondary" disabled={busy} onClick={()=>void reload()}>Perbarui status</Button>{window.location.pathname!=='/cspoint/settings'&&<Button variant="secondary" onClick={()=>go('/cspoint/settings')}>Pengaturan gateway</Button>}</div></div>
     {error&&<ErrorBox message={error} retry={()=>void reload()}/>}{notice&&<p className="cs-notice" role="status">{notice}</p>}
-    {!numbers&&!error?<p role="status">Memuat nomor…</p>:numbers&&<><div className="cs-number-list">{numbers.map(number=><article key={number.id} className="cs-number-row"><div><b>{number.label}</b><small>{number.phone||'Nomor belum dipasangkan'} · {statusNames[number.status]??number.status}</small>{number.notice&&<small>{number.notice}</small>}</div><div className="cs-row-actions">{number.status!=='connected'&&<Button disabled={busy||number.status==='connecting'} onClick={()=>void action(`connect?number=${number.id}`)}>Hubungkan</Button>}{number.status==='awaiting_scan'&&<Button variant="secondary" disabled={busy} onClick={()=>void showQr(number.id)}>Tampilkan QR</Button>}{number.status!=='idle'&&<Button variant="ghost" disabled={busy} onClick={()=>{setConfirmation('');setDisconnect(number);}}>Putuskan</Button>}</div></article>)}</div><Button variant="secondary" disabled={busy||numbers.length>=10} onClick={()=>void action('numbers')}>Tambah nomor ({numbers.length}/10)</Button><QrInbox numbers={numbers}/></>}
-    {qr&&<Dialog title="Scan dengan WhatsApp" close={()=>setQr(null)}><p>Di ponsel, buka Perangkat tertaut lalu pilih Tautkan perangkat.</p><img className="cs-qr" src={qr.image} alt="QR untuk menautkan nomor WhatsApp"/><p>QR dapat kedaluwarsa. Perbarui jika tidak bisa dipindai.</p><div className="cs-actions"><Button variant="secondary" disabled={busy} onClick={()=>void showQr(qr.id)}>Perbarui QR</Button><Button onClick={()=>{setQr(null);void reload();}}>Selesai</Button></div></Dialog>}
+    {!numbers&&!error?<p role="status">Memuat nomor…</p>:numbers&&<><p className="cs-notice">{numbers.filter(number=>number.status==='connected').length} terhubung · {numbers.length} dari 10 nomor</p><div className="cs-number-list">{numbers.map(number=><article key={number.id} className="cs-number-row"><div><b>{number.label}</b><small>{number.phone||'Nomor belum dipasangkan'} · {statusNames[number.status]??number.status}</small>{number.lastClose&&<small>Koneksi terakhir terputus{number.lastClose.code?` (kode ${number.lastClose.code})`:''}. Hubungkan kembali untuk melanjutkan.</small>}{number.notice&&<small>{number.notice}</small>}</div><div className="cs-row-actions">{number.status!=='connected'&&<Button disabled={busy} onClick={()=>{setNotice('');setPairing(number.id);}}>{number.status==='awaiting_scan'?'Tampilkan QR':number.status==='connecting'?'Lihat proses koneksi':'Hubungkan WhatsApp'}</Button>}{number.status!=='idle'&&<Button variant="ghost" disabled={busy} onClick={()=>{setConfirmation('');setDisconnect(number);}}>Putuskan</Button>}</div></article>)}</div><Button variant="secondary" disabled={busy||numbers.length>=10} onClick={()=>void addNumber()}>{busy?'Memproses…':`Tambah nomor (${numbers.length}/10)`}</Button>{showInbox&&<QrInbox numbers={numbers}/>}</>}
+    {pairing&&<QrPairing id={pairing} close={()=>{setPairing(null);void reload();}} connected={connected}/>}
     {disconnect&&<Dialog title={`Putuskan ${disconnect.label}`} close={()=>!busy&&setDisconnect(null)}><form className="cs-form" onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{await gw(`disconnect?number=${disconnect.id}`,write('POST',{confirm:confirmation}));setDisconnect(null);await reload();}catch(e){setError(errorMessage(e));setDisconnect(null);}finally{setBusy(false);}}}><p>Nomor perlu dipasangkan ulang untuk menerima dan mengirim pesan. Ketik PUTUSKAN untuk melanjutkan.</p><Input aria-label="Konfirmasi putuskan nomor" required pattern="PUTUSKAN" value={confirmation} onChange={e=>setConfirmation(e.target.value)}/><Button variant="danger" disabled={busy||confirmation!=='PUTUSKAN'}>Putuskan nomor</Button></form></Dialog>}
   </section>;
+}
+
+function QrPairing({id,close,connected}:{id:string;close:()=>void;connected:()=>void}) {
+  const [image,setImage]=useState(''),[status,setStatus]=useState('connecting'),[error,setError]=useState(''),[attempt,setAttempt]=useState(0);
+  useEffect(()=>{
+    const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;
+    const options={signal:controller.signal};
+    setImage('');setError('');setStatus('connecting');
+    const poll=async()=>{
+      let finished=false;
+      try{
+        const number=await gw<NumberSlot>(`status?number=${id}`,options);
+        if(controller.signal.aborted)return;
+        setStatus(number.status);
+        if(number.status==='connected'){setImage('');setError('');finished=true;connected();return;}
+        if(number.status==='awaiting_scan'){
+          const qr=await gw<{image:string}>(`qr?number=${id}`,options);
+          if(controller.signal.aborted)return;
+          if(!qr.image.startsWith('data:image/png;base64,'))throw new Error('Gambar QR tidak valid. Coba hubungkan kembali.');
+          setImage(qr.image);setError('');
+        }else{
+          setImage('');
+          if(number.status==='idle'||number.status==='logged_out'){
+            finished=true;
+            setError(number.lastClose?.code===405?'WhatsApp menolak versi koneksi. Coba lagi untuk mengambil versi terbaru.':'QR sudah berakhir atau koneksi terputus. Tekan Buat QR baru.');
+          }
+        }
+      }catch(e){if(!controller.signal.aborted){setImage('');setError(errorMessage(e));}}
+      finally{if(!controller.signal.aborted&&!finished)timer=setTimeout(()=>void poll(),2000);}
+    };
+    const start=async()=>{
+      try{
+        const current=await gw<NumberSlot>(`status?number=${id}`,options);
+        if(controller.signal.aborted)return;
+        if(current.status!=='connected'&&(attempt>0||!['connecting','awaiting_scan'].includes(current.status)))await gw(`connect?number=${id}`,{...write('POST',{}),...options});
+        if(!controller.signal.aborted)await poll();
+      }catch(e){if(!controller.signal.aborted)setError(errorMessage(e));}
+    };
+    void start();
+    return()=>{controller.abort();clearTimeout(timer);};
+  },[id,attempt,connected]);
+  return <Dialog title={status==='connected'?'WhatsApp terhubung':'Hubungkan WhatsApp'} close={close} error={error}>
+    {status==='connected'?<p role="status" className="cs-notice">Nomor berhasil ditautkan. Percakapan akan masuk ke Inbox QR.</p>:<>
+      <ol className="cs-pair-steps"><li>Buka WhatsApp di ponsel Anda.</li><li>Pilih <strong>Perangkat tertaut → Tautkan perangkat</strong>.</li><li>Arahkan kamera ke QR di bawah.</li></ol>
+      <div className="cs-qr-stage" aria-busy={!image&&!error}>{image?<img className="cs-qr" src={image} alt="QR untuk menautkan nomor WhatsApp"/>:<p role="status">{error?'QR belum tersedia.':'Menyiapkan QR WhatsApp…'}</p>}</div>
+      <p className="cs-hint">QR diperbarui otomatis. Setelah dipindai, status koneksi akan muncul di sini.</p>
+    </>}
+    <div className="cs-actions">{status!=='connected'&&(image||error)&&<Button variant="secondary" onClick={()=>setAttempt(value=>value+1)}>Buat QR baru</Button>}<Button variant={status==='connected'?'default':'secondary'} onClick={close}>{status==='connected'?'Selesai':'Tutup'}</Button></div>
+  </Dialog>;
 }
 function QrInbox({numbers}:{numbers:NumberSlot[]}) {
   const [conversations,setConversations]=useState<Conversation[]>([]),[messages,setMessages]=useState<Message[]>([]),[labels,setLabels]=useState<Label[]>([]),[selected,setSelected]=useState<Conversation|null>(null),[instance,setInstance]=useState('default'),[phone,setPhone]=useState(''),[message,setMessage]=useState(''),[search,setSearch]=useState(''),[labelFilter,setLabelFilter]=useState(''),[unread,setUnread]=useState(false);

@@ -1,13 +1,14 @@
 import { mkdir } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import makeWASocket, {DisconnectReason,generateMessageIDV2,normalizeMessageContent,useMultiFileAuthState} from '@whiskeysockets/baileys';
+import makeWASocket, {DEFAULT_CONNECTION_CONFIG,DisconnectReason,fetchLatestWaWebVersion,generateMessageIDV2,normalizeMessageContent,useMultiFileAuthState} from '@whiskeysockets/baileys';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import {openMessages} from './vendor/messages.mjs';
 import {openNumbers} from './vendor/wa-numbers.mjs';
 import {createGateway} from './http.mjs';
 import {openAutomation,createResponder} from './automation.mjs';
+import {createWaVersion} from './wa-version.mjs';
 
 const {GATEWAY_TOKEN:token,ARENKA_WORKSPACE_ID:workspace,ARENKA_ORIGIN:origin}=process.env;
 if (!token || token.length<32 || !workspace || !origin || new URL(origin).protocol!=='https:') throw new Error('Set GATEWAY_TOKEN (32+ characters), ARENKA_WORKSPACE_ID and ARENKA_ORIGIN (HTTPS).');
@@ -40,7 +41,8 @@ const respond=createResponder({state,messages,sendText,callReply:async(instance,
   const result=await response.json();
   return typeof result.reply==='string'?result.reply:null;
 },onError:()=>console.error('AI reply failed; inspect provider configuration. Message was not automatically retried.')});
-const numbers=await openNumbers({sessionDir:join(data,'session'),makeSocket:auth=>makeWASocket({auth,logger,markOnlineOnConnect:false,syncFullHistory:false}),useAuth:useMultiFileAuthState,closeCodes:DisconnectReason,messages,
+const waVersion=createWaVersion({lookup:fetchLatestWaWebVersion,fallback:DEFAULT_CONNECTION_CONFIG.version});
+const numbers=await openNumbers({sessionDir:join(data,'session'),makeSocket:async auth=>makeWASocket({auth,version:await waVersion.get(),logger,markOnlineOnConnect:false,syncFullHistory:false}),onVersionRejected:()=>waVersion.invalidate(),useAuth:useMultiFileAuthState,closeCodes:DisconnectReason,messages,
   onMessages(number,current,batch) {
     for(const message of batch) {
       const jid=message.key?.remoteJid,content=normalizeMessageContent(message.message),text=content?.conversation||content?.extendedTextMessage?.text;

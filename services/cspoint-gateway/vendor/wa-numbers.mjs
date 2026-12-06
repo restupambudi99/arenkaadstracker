@@ -8,7 +8,7 @@ const slotOf = id => (id === 'default' ? 1 : Number(id.slice(1)));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // One linked device per slot. 'default' keeps the original session folder, so the existing number needs no new scan.
-export async function openNumbers({ sessionDir, makeSocket, useAuth, closeCodes, messages, onMessages, onOpen, logoutTimeout = 10000 }) {
+export async function openNumbers({ sessionDir, makeSocket, useAuth, closeCodes, messages, onMessages, onOpen, onVersionRejected = () => {}, logoutTimeout = 10000 }) {
   const backupDir = process.env.SESSION_BACKUP_DIR || join(sessionDir, '..', 'session-backups');
   const numbersDir = join(sessionDir, '..', 'numbers');
   const slots = new Map();
@@ -21,7 +21,7 @@ export async function openNumbers({ sessionDir, makeSocket, useAuth, closeCodes,
   }
 
   function createNumber(id, dir) {
-    let auth, socket = null, retry = null, attempt = 0;
+    let auth, socket = null, retry = null, attempt = 0, generation = 0;
     const scheduleRetry = delay => {
       if (stopping) return;
       clearTimeout(retry);
@@ -41,6 +41,7 @@ export async function openNumbers({ sessionDir, makeSocket, useAuth, closeCodes,
 
       // Stops the socket without touching the session on disk.
       detach() {
+        generation++;
         const current = socket;
         socket = null;
         clearTimeout(retry); retry = null;
@@ -72,16 +73,18 @@ export async function openNumbers({ sessionDir, makeSocket, useAuth, closeCodes,
         number.connect();
       },
 
-      connect() {
-        if (stopping) return;
+      async connect() {
+        if (stopping || socket || number.status === 'connecting') return;
+        const currentGeneration = ++generation;
         clearTimeout(retry); retry = null;
         number.qr = null;
         number.status = 'connecting';
         number.notice = '';
 
         let current;
-        try { current = makeSocket(auth.state); }
+        try { current = await makeSocket(auth.state); }
         catch (error) {
+          if (stopping || generation !== currentGeneration) return;
           number.status = 'disconnected';
           number.lastClose = { code: null, at: Date.now(), reason: 'socket-init-failed' };
           console.error(`WhatsApp socket could not start (${id}): ${error?.message ?? 'unknown'}`);
@@ -89,6 +92,8 @@ export async function openNumbers({ sessionDir, makeSocket, useAuth, closeCodes,
           return;
         }
 
+        // A disconnect or shutdown may happen while the live protocol revision is loading.
+        if (stopping || generation !== currentGeneration) { retire(current); return; }
         socket = current;
         // A superseded socket must never overwrite the state owned by the newest socket.
         const isCurrent = () => socket === current;
@@ -135,6 +140,7 @@ export async function openNumbers({ sessionDir, makeSocket, useAuth, closeCodes,
             const code = update.lastDisconnect?.error?.output?.statusCode ?? null;
             const reason = update.lastDisconnect?.error?.message ?? 'unknown';
             number.lastClose = { code, at: Date.now(), reason: String(reason).slice(0, 200) };
+            if (code === 405) onVersionRejected();
             console.error(`WhatsApp connection closed (${id}): code=${code ?? 'unknown'} message=${String(reason).slice(0, 200)}`);
             // The stream is already closed here. Calling end() again would send an extra
             // close frame and can make WhatsApp unlink the freshly paired device.
