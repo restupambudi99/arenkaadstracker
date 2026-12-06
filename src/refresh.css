@@ -1,0 +1,135 @@
+/* Shared presentation for the tracker shell and its lazily loaded CSPoint module. */
+:root {
+  --background: #f3f6f5;
+  --foreground: #203b36;
+  --primary: #17685c;
+  --secondary: #e7f1ed;
+  --muted: #eef3f0;
+  --muted-foreground: #536960;
+  --border: #dce6df;
+  --input: #a9bdb2;
+  --ring: #187765;
+  --radius: 14px;
+  color: var(--foreground);
+  background: var(--background);
+}
+body { font-size: 15px; line-height: 1.55; }
+:is(button, a, input, textarea, select):focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+button { touch-action: manipulation; }
+button.inline-flex { min-height: 44px; border-radius: 10px; }
+input.h-10,select.h-10 { height: 44px; border-radius: 10px; background: #fff; }
+button:active:not(:disabled) { filter: brightness(.95); }
+.sidebar { background: #fcfdfb; padding: 24px 16px 14px; border-color: var(--border); }
+.brand { gap: 12px; }
+.brand-mark { width: 40px; height: 40px; border-radius: 13px 13px 13px 5px; background: var(--primary); }
+.brand-name { font-size: 19px; line-height: 1.2; }
+.brand-caption { font-size: 9px; color: #597368; letter-spacing: .65px; }
+.workspace-picker { min-height: 66px; border-radius: 12px; margin-top: 26px; padding: 11px; }
+.workspace-meta b,.account-info b { font-size: 13px; }
+.workspace-meta small,.account-info small { font-size: 12px; color: var(--muted-foreground); }
+.side-nav { padding-top: 22px; scrollbar-width: thin; }
+.nav-label { font-size: 10px; color: #5a7065; }
+.nav-item,.nav-group-toggle { min-height: 44px; font-size: 13px; color: #4f655b; border-radius: 10px; gap: 10px; }
+.nav-subitems .nav-item { min-height: 44px; }
+.nav-item.active { color: #125344; background: #dfeee5; box-shadow: inset 3px 0 #17685c; }
+.nav-item:hover,.nav-group-toggle:hover { background: #edf4ee; color: #194c3e; }
+.nav-item svg,.nav-group-toggle>svg:first-child { color: #5b7669; }
+.nav-group + .nav-group { margin-top: 20px; }
+.plan-note { background: #edf5ee; border-color: #dce9dc; border-radius: 11px; }
+.plan-note b { font-size: 12px; }
+.plan-note span { font-size: 11px; color: #536960; }
+.topbar { height: 68px; background: rgba(252,253,251,.97); border-color: var(--border); }
+.crumb,.crumb b { font-size: 13px; color: #52685d; }
+.live-indicator { font-size: 12px; color: #476252; }
+.icon-button { width: 44px; height: 44px; border-radius: 12px; }
+.top-avatar { width: 36px; height: 36px; font-size: 13px; }
+.page-content { width: min(1480px,100%); padding-top: 38px; }
+.page-heading { align-items: center; margin-bottom: 28px; }
+.page-heading h1 { font-size: clamp(26px,2.5vw,34px); letter-spacing: -1px; color: #203b36; line-height: 1.2; margin-bottom: 10px; }
+.page-heading p { color: #536960; font-size: 14px; max-width: 660px; }
+.eyebrow { color: #547164; font-size: 10px; letter-spacing: .8px; }
+.app-shell .rounded-xl,.app-shell .rounded-lg { border-radius: 14px; }
+.metric-card { min-height: 145px; padding: 21px; border-radius: 15px; border-color: var(--border); box-shadow: 0 3px 12px #163e2b06; }
+.metric-top { color: #526b5c; font-size: 13px; }
+.metric-icon { width: 36px; height: 36px; border-radius: 11px; background: #edf5ef; border: 0; color: #2c7560; }
+.metric-value { font-family: inherit; font-size: clamp(25px,2.4vw,32px); font-weight: 650; margin-top: 17px; letter-spacing: -.9px; font-variant-numeric: tabular-nums; }
+.metric-note { color: #5a6f63; font-size: 12px; }
+.metrics-grid { gap: 16px; }
+.overview-grid { gap: 18px; margin-top: 20px; }
+.panel { padding: 24px; border-radius: 15px; }
+.panel-heading h2,.mapping-header h2,.toolbar-title { color: #264639; font-size: 16px; }
+.panel-heading p,.mapping-header p,.toolbar-subtitle { color: #586f61; font-size: 13px; line-height: 1.55; margin-top: 7px; }
+.text-action,.panel-link,.event-logs-link { font-size: 13px; min-height: 40px; color: #17624f; }
+.source-name,.funnel-name { font-size: 13px; }
+.funnel-row { min-height: 46px; }
+.empty-state { padding: 40px 20px; }
+.empty-state h3 { font-size: 15px; color: #28483a; }
+.empty-state p { font-size: 13px; color: #586f61; max-width: 400px; }
+.table-panel { border-radius: 15px; overflow: hidden; }
+.table-toolbar { padding: 18px 20px; gap: 12px; }
+.data-table th { padding: 14px 18px; color: #53695c; font-size: 12px; font-weight: 600; background: #f5f8f5; }
+.data-table td { padding: 17px 18px; font-size: 13px; color: #354f41; border-color: #e8eee9; }
+.data-table tbody tr:hover { background: #f6faf6; }
+.lead-cell b,.campaign-cell b { font-size: 13px; }
+.lead-cell small,.campaign-cell small,.date-value { font-size: 12px; color: #5b7063; }
+.table-footer,.row-count { font-size: 12px; color: #5d7165; }
+.dialog { border-radius: 18px; padding: 26px; box-shadow: 0 24px 80px #102d2633; }
+.dialog-backdrop { background: #163d3159; backdrop-filter: blur(3px); }
+.dialog-header h2 { font-size: 22px; color: #203b36; }
+.dialog-form { gap: 19px; }
+.dialog-form label { font-size: 13px; color: #354f41; gap: 8px; }
+.dialog-form small,.dialog-intro { font-size: 12px; line-height: 1.6; color: #586f61; }
+.dialog-form textarea { min-height: 115px; font-size: 14px; padding: 12px; border-radius: 10px; border-color: var(--input); }
+.dialog-actions { gap: 10px; padding-top: 18px; }
+.section-tabs button { font-size: 13px; min-height: 46px; }
+.setup-banner { padding: 23px; border-radius: 15px; margin-top: 20px; }
+.setup-copy h2 { font-size: 16px; }
+.setup-copy p { font-size: 13px; color: #586f61; }
+.auth-form h2 { font-size: 30px; }
+.auth-form>p,.auth-form label { font-size: 14px; }
+.auth-form small,.auth-security,.auth-switch { font-size: 12px; }
+.auth-form input { min-height: 48px; border-radius: 10px; }
+.app-shell .cs-module { font-size: 14px; }
+.app-shell .cs-heading h1 { font-size: 30px; }
+.app-shell .cs-heading h2 { font-size: 21px; color: #264639; }
+.app-shell .cs-module p { font-size: 14px; line-height: 1.65; color: var(--muted-foreground); }
+.app-shell .cs-panel { border-radius: 15px; padding: 25px; border-color: var(--border); }
+.app-shell .cs-form { gap: 19px; }
+.app-shell .cs-form label,.app-shell .cs-field { font-size: 13px; }
+.app-shell .cs-hint,.app-shell .cs-module small { font-size: 12px; line-height: 1.6; color: #536960; }
+.app-shell .cs-number-row { border-radius: 12px; padding: 19px; border-color: var(--border); background: #fff; }
+.app-shell .cs-number-row b { font-size: 15px; }
+.app-shell .cs-number-list { display: grid; gap: 12px; margin-bottom: 18px; }
+.app-shell .cs-notice { padding: 12px 16px; border: 1px solid #c9e3d2; background: #edf7ee; border-radius: 10px; color: #22513c; }
+@media(max-width:850px) {
+  .page-heading { align-items: flex-start; flex-direction: column; }
+  .heading-actions { justify-content: flex-start; }
+  .metric-card { padding: 17px; }
+}
+@media(max-width:620px) {
+  .topbar { height: 60px; padding-inline: 16px; }
+  .page-content { padding: 25px 16px 40px; }
+  .sidebar { padding: 20px 15px 12px; }
+  .main-shell { margin-left: 0; }
+  .page-heading h1 { font-size: 27px; }
+  .page-heading p { font-size: 14px; }
+  .metric-card { min-height: 130px; padding: 15px; }
+  .metric-top { font-size: 12px; }
+  .metric-value { font-size: 24px; overflow-wrap: anywhere; }
+  .metrics-grid { gap: 10px; }
+  .metric-icon { width: 28px; height: 28px; }
+  .panel,.app-shell .cs-panel { padding: 18px; }
+  .dialog { padding: 20px; max-height: 90dvh; border-radius: 16px; }
+  .dialog-form input,.dialog-form textarea,.app-shell .cs-form input,.app-shell .cs-form textarea { font-size: 16px; }
+  .app-shell .cs-heading { flex-direction: column; gap: 12px; }
+  .app-shell .cs-row-actions { flex-wrap: wrap; }
+  .app-shell .cs-number-row { flex-direction: column; align-items: stretch; gap: 14px; }
+  .app-shell .cs-two-column { grid-template-columns: minmax(0,1fr); }
+  .table-toolbar { padding: 15px; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  button,input,select,textarea { transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease; }
+}

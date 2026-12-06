@@ -1,5 +1,20 @@
 # Design System Master File
 
+## Pembaruan tampilan 6 Desember 2026
+
+Pemilik meminta tampilan seluruh Arenka lebih luwes dan nyaman melalui UI/UX Pro Max.
+Aturan pembaruan ini mengungguli rekomendasi hasil generator lama di bawah.
+
+- Pertahankan DM Sans untuk antarmuka dan IBM Plex Mono untuk kode atau pengenal.
+- Pertahankan hijau Arenka. Primary `#17685c`, latar `#f3f6f5`, teks `#203b36`, teks sekunder `#536960`.
+- Ukuran teks operasional 13–15 px, judul halaman 26–34 px. Kode dan metadata ringkas boleh 12 px.
+- Tombol dan input umum minimal 44 px. Fokus keyboard terlihat dengan outline 3 px.
+- Kartu memiliki sudut 14–15 px dan padding 18–25 px. Jarak panel 16–20 px.
+- Tabel tetap mendukung scroll horizontal pada layar kecil. Form dan modul CSPoint memakai satu kolom di ponsel.
+- Interaksi warna berlangsung 150 ms hanya ketika pengguna mengizinkan motion.
+- Implementasi bersama berada di `src/refresh.css`, dimuat sesudah stylesheet utama.
+- Hasil pencarian skill untuk dashboard mendukung keterbacaan data dan interaksi. Pola marketing Enterprise Gateway yang ikut dikembalikan tidak digunakan.
+
 > **LOGIC:** When building a specific page, first check `design-system/pages/[page-name].md`.
 > If that file exists, its rules **override** this Master file.
 > If not, strictly follow the rules below.
