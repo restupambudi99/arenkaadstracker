@@ -27,3 +27,14 @@ test('only a customer-approved recap with sourced details and money becomes an o
     const altered=orderThread.map(item=>item.id==='recap'?{...item,text:change(item.text)}:item);assert.equal(confirmedOrder(altered,context),null);
   }
 });
+
+test('approved reformatted address and product-package label form a purchase',()=>{
+ const context={instructions:'Koyo Kaki\nPaket 2: 40 pcs - Rp149.000',shipping:{status:'found',value:110000,amount:'Rp110.000',destination:'Kecamatan Melati, Kota Contoh',final:true}};
+ const thread=[
+ {id:'a',outgoing:false,text:'Saya ambil paket 2. Nama Rina Putri, alamat Jalan Kenanga Nomor 10, Kelurahan Mawar, Kecamatan Melati, Kota Contoh. Patokan di atas Gedung Negara.'},
+ {id:'b',outgoing:true,source:'ai',text:'Nama: Rina Putri\nAlamat: Jln Kenanga Nomor 10, Kelurahan Mawar, Kecamatan Melati, Kota Contoh\nPatokan: Di atas Gedung Negara\nProduk: Koyo Kaki — Paket 2\nJumlah: 40 pcs\nHarga produk: Rp149.000\nOngkir: Rp110.000\nTotal: Rp259.000 (COD)\nKalau sudah benar, balas YA PESAN.'},
+ {id:'c',outgoing:false,text:'YA PESAN'},
+ {id:'d',outgoing:true,source:'ai',text:'Siap Kak, pesanan diteruskan ke admin.'}];
+ const order=confirmedOrder(thread,context);assert.ok(order);assert.equal(order.value,259000);assert.equal(order.quantity,40);assert.equal(order.confirmation_key,'b');
+ assert.equal(confirmedOrder(thread.filter(x=>x.id!=='c'),context),null);
+});
