@@ -1,3 +1,4 @@
+import {postalReference} from '../../shared/cspoint/address-context.mjs';
 import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { bodyLimit } from 'hono/body-limit';
@@ -75,7 +76,7 @@ async function draft(c: C, cipher: Cipher, workspace: string, instance: string, 
   const tariffs = knowledge.filter(doc=>doc.category==='shipping').map(doc=>parseTariffText(doc.content));
   const result = await composeReply({
     agent:currentAgent,thread,attempts:1,
-    store:{products:{list:()=>products},knowledge:{shipping:(items:ThreadItem[])=>resolveShipping(items,tariffs),relevant:(query:string)=>rankKnowledge(query,knowledge.filter(doc=>doc.category!=='shipping'))}},
+    store:{products:{list:()=>products},knowledge:{postal:postalReference,shipping:(items:ThreadItem[])=>resolveShipping(items,tariffs),relevant:(query:string)=>rankKnowledge(query,knowledge.filter(doc=>doc.category!=='shipping'))}},
     buildMessages:buildAiMessages,
     router:{complete:async(messages:unknown)=>{
       const response = await provider(c,cipher,config,'/chat/completions',{model:config.model,messages,temperature:0.3,max_tokens:800});

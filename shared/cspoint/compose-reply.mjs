@@ -1,3 +1,4 @@
+import {addressContext,addressProblems,postalReference} from './address-context.mjs';
 import { allowedAmounts, checkReply, csShipping, customerFacts, customerWords, fallbackReply, finalizeReply, orderState, packageCatalog } from './reply-rules.mjs';
 
 async function complete(router, prompt, { attempts, sleep, active }) {
@@ -20,7 +21,9 @@ export async function composeReply({ store, router, buildMessages, agent, thread
   const shipping = csShipping(thread, pdfShipping) || pdfShipping;
   const references = store.knowledge.relevant(customer.slice(-4).map(item => item.text).join('\n'));
   const products = store.products.list();
-  const context = { shipping, facts: customerFacts(customer), order: orderState(thread), lead };
+  const address=addressContext(thread);
+  const postal=store.knowledge.postal?await store.knowledge.postal(address,shipping):{status:"unavailable"};
+  const context = { address,postal,shipping, facts: customerFacts(customer), order: orderState(thread), lead };
   const rules = {
     amounts: allowedAmounts({ instructions: agent.instructions, products, references, shipping, customerTexts: customer.map(item => item.text) }),
     shipping,
@@ -32,11 +35,11 @@ export async function composeReply({ store, router, buildMessages, agent, thread
   const first = await complete(router, buildMessages(agent, thread, products, references, memory, context), { attempts, sleep, active });
   if (!first.text) return { text: null, error: first.error, context, guarded: false, problems: [] };
   let text = first.text;
-  let problems = checkReply(text, rules);
+  let problems = [...checkReply(text, rules),...addressProblems(text,address)];
   if (problems.length && active()) {
     const second = await complete(router, buildMessages(agent, thread, products, references, memory, { ...context, corrections: problems }), { attempts: Math.min(attempts, 2), sleep, active });
-    if (second.text) { text = second.text; problems = checkReply(text, rules); }
+    if (second.text) { text = second.text; problems = [...checkReply(text, rules),...addressProblems(text,address)]; }
   }
   const guarded = problems.length > 0;
-  return { text: finalizeReply(guarded ? fallbackReply(context) : text, context), context, guarded, problems };
+  return { text: finalizeReply(guarded ? (addressProblems(text,address).length||addressProblems(fallbackReply(context),address).length?'Alamat yang Kakak berikan sudah saya catat:\n'+address.raw+'\n\nBagian wilayah yang belum pasti akan saya teruskan ke admin untuk dicek.':fallbackReply(context)) : text, context), context, guarded, problems };
 }
