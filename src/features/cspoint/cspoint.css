@@ -53,6 +53,14 @@
 .cs-qr { display:block; width:280px; max-width:100%; height:auto; margin:16px auto; }
 .cs-qr-stage { min-height:300px; display:grid; place-items:center; margin:16px 0; background:white; border:1px solid var(--border); border-radius:14px; padding:12px; }
 .cs-qr-stage .cs-qr { margin:0; }
+.wa-inbox-connection { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:16px; border:1px solid var(--border); border-radius:12px; background:var(--card); margin-bottom:12px; font-size:14px; }
+.wa-inbox-connection>button { margin-left:auto; }
+.wa-inbox-connection>span:first-child { font-size:13px; padding:7px 10px; }
+.wa-inbox-channels { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:18px; }
+.wa-cloud-settings { margin-top:28px; border-top:1px solid var(--border); padding-top:20px; }
+.wa-cloud-settings>summary { cursor:pointer; padding:12px 0; font-weight:600; }
+.wa-cloud-settings>p { margin-bottom:20px; }
+.wa-cloud-settings:focus-within { outline-offset:4px; }
 .cs-pair-steps { padding-left:22px; line-height:1.7; color:var(--foreground); }
 @media(max-width:900px) { .cs-two-column { grid-template-columns:1fr; } .cs-inbox { grid-template-columns:240px minmax(0,1fr); } }
 @media(max-width:640px) { .cs-heading,.cs-pagination,.cs-number-row { align-items:stretch; flex-direction:column; } .cs-heading { gap:14px; } .cs-panel,.cs-thread { padding:16px; } .cs-inbox { display:block; } .cs-thread-list { max-height:220px; border-right:0; border-bottom:1px solid var(--border); } .cs-pagination>div { justify-content:space-between; } .cs-heading h1 { font-size:23px; } .cs-table-wrap { max-width:100%; } .cs-error { flex-direction:column; align-items:flex-start; } }
