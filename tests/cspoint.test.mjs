@@ -150,7 +150,7 @@ test('QR greeting creates ad Lead and confirmed AI order sends one hashed Purcha
     const lead=sqlite.prepare("SELECT * FROM leads WHERE workspace_id='a'").get();assert.equal(lead.ctwa_ad_code,'ADSKYV1');assert.equal(lead.ctwa_clid,null);
     assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM ctwa_ad_codes').get().n,1);
     assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM ctwa_ad_touches').get().n,1);
-    assert.equal(payloads.length,1);assert.equal(payloads[0].data[0].event_name,'Lead');
+    assert.equal(payloads.length,1);assert.equal(payloads[0].data[0].event_name,'ViewContent');
     const thread=[
       {id:'greeting',text:'Halo (AdsKyV1)',outgoing:false},
       {id:'details',text:'Nama: Rina Putri\nAlamat: Jalan Kenanga 12, Kecamatan Melati, Kota Bandung\nPatokan: Samping masjid Al Ikhlas\nSaya pesan Koyo Kaki, 2 pcs',outgoing:false},

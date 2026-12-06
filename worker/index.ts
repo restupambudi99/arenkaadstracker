@@ -45,13 +45,13 @@ async function deliverMetaEvent(c:any,workspaceId:string,eventId:string,pixelId:
     console.warn("Meta CAPI event delivery failed",error instanceof Error?error.name:"unknown");
   }
 }
-async function queueMetaEvent(c:any,workspaceId:string,lead:MetaLead&{ctwa_ad_code?:string|null},eventName:"Lead"|"Purchase",options:{testCode?:string;force?:boolean;eventId?:string}={}){
+async function queueMetaEvent(c:any,workspaceId:string,lead:MetaLead&{ctwa_ad_code?:string|null},eventName:"Lead"|"ViewContent"|"Purchase",options:{testCode?:string;force?:boolean;eventId?:string}={}){
   if(eventName==="Purchase"&&!options.force&&lead.id){const attribution:any=await c.env.DB.prepare("SELECT ctwa_clid,ctwa_ad_code FROM leads WHERE id=? AND workspace_id=?").bind(lead.id,workspaceId).first();if(attribution?.ctwa_clid||attribution?.ctwa_ad_code)return null}
   const settings=await metaSettings(c.env.DB,workspaceId);
   if(!settings?.pixel_id||!settings.access_token_cipher||!c.env.SESSION_SECRET)return null;
   if(!options.force){
     if(!settings.consent_at)return null;
-    if(eventName==="Lead"&&(!settings.auto_lead||(settings.ad_leads_only&&!lead.ctwa_clid&&!lead.ctwa_ad_code)))return null;
+    if((eventName==="Lead"||eventName==="ViewContent")&&(!settings.auto_lead||(settings.ad_leads_only&&!lead.ctwa_clid&&!lead.ctwa_ad_code)))return null;
     if(eventName==="Purchase"&&!settings.auto_purchase)return null;
   }
   const eventId=options.eventId??`arenka-${crypto.randomUUID()}`,payload=await buildMetaEvent(lead,eventName,settings as MetaSettings,eventId,options.testCode);
@@ -129,7 +129,7 @@ const csPoint = createCsPoint({ encrypt: encryptSecret, decrypt: decryptSecret }
     await c.env.DB.prepare("INSERT INTO events(id,workspace_id,lead_id,event_name,source,payload) VALUES(?,?,?,'Masuk WA','WhatsApp QR',?)").bind(id(),wid,saved.id,JSON.stringify({origin:'cspoint_qr',ad_code:adCode})).run();
     emitWorkspaceEvent(c,wid,'lead.created',{id:saved.id,name:saved.name,phone:saved.phone,status:'Masuk WA',source:'WhatsApp QR'});
   }
-  await queueMetaEvent(c,wid,{...saved,ctwa_clid:saved.ctwa_clid??input.ctwa_clid,ctwa_ad_code:adCode},'Lead',{eventId:`arenka-qr-${saved.id}-Lead`});
+  await queueMetaEvent(c,wid,{...saved,ctwa_clid:saved.ctwa_clid??input.ctwa_clid,ctwa_ad_code:adCode},'ViewContent',{eventId:`arenka-qr-${saved.id}-${adCode??'direct'}-ViewContent`});
   return {id:saved.id,created:!existing};
 },recordConfirmedOrder);
 const googleSheets=createGoogleSheets({encrypt:encryptSecret,decrypt:decryptSecret});

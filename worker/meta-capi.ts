@@ -10,7 +10,7 @@ export async function sha256(value:string) {
   return Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 async function hashOptional(value:string|undefined|null) {return value?.trim()?sha256(value.trim().toLowerCase()):undefined;}
-export async function buildMetaEvent(lead:MetaLead,eventName:'Lead'|'Purchase',settings:MetaSettings,eventId:string,testCode?:string) {
+export async function buildMetaEvent(lead:MetaLead,eventName:'Lead'|'ViewContent'|'Purchase',settings:MetaSettings,eventId:string,testCode?:string) {
   const name=lead.name.trim().split(/\s+/),email=await hashOptional(lead.email),phone=await hashOptional(lead.phone?.replace(/\D/g,''));
   const user_data:Record<string,string>={external_id:await sha256(lead.id)};
   if(email)user_data.em=email;
