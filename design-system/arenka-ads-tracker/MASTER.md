@@ -1,3 +1,18 @@
+## Pembaruan pemilik — 6 Desember 2026: palet biru–lime
+
+Instruksi terbaru ini mengungguli palet/font lama di bawah. Perubahan hanya tampilan UI.
+
+- Primary biru `#1E45FB`, hover `#1638DC`, aksen lime `#CDF22B` sesuai gambar pemilik.
+- Geist Variable untuk antarmuka SaaS, di-host sendiri melalui Fontsource. Angka memakai tabular figures; IBM Plex Mono tetap hanya untuk kode/pengenal.
+- Latar `#F5F6FA`, panel putih, teks `#181A20`, teks sekunder `#555D70`. Lime memakai teks gelap, biru memakai teks putih.
+- Primary untuk tombol aksi dan data utama; lime untuk menu aktif dan aksen kecil. Status sukses/error tetap semantik.
+- Tombol/input minimal 44 px, radius tombol 8 px/panel 12 px, fokus keyboard outline 3 px.
+- Implementasi utama `src/saas-theme.css` dengan token yang digunakan stylesheet fitur. Layout desktop dipertahankan; metrik tablet dua kolom agar nominal tidak tertutup.
+- Tidak mengubah handler, endpoint, schema, alur AI, Meta CAPI, gateway, atau database.
+- Rincian validasi dan batas: `docs/UI_THEME_2026-12-06.md`.
+
+---
+
 # Design System Master File
 
 ## Pembaruan tampilan 6 Desember 2026

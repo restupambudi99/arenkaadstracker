@@ -1,0 +1,105 @@
+:root {
+  font-family: 'Geist Variable', 'Geist', system-ui, sans-serif;
+  --background: #f5f6fa;
+  --foreground: #181a20;
+  --card: #fff;
+  --primary: #1e45fb;
+  --primary-foreground: #fff;
+  --brand-hover: #1638dc;
+  --secondary: #edf0ff;
+  --muted: #f0f2f7;
+  --muted-foreground: #555d70;
+  --accent: #cdf22b;
+  --accent-foreground: #1b2105;
+  --destructive: #b52e3c;
+  --border: #e0e4ed;
+  --input: #b8c0d0;
+  --ring: #1e45fb;
+  --radius: 10px;
+  color: var(--foreground);
+  background: var(--background);
+}
+body { font-family: 'Geist Variable', 'Geist', system-ui, sans-serif; color: var(--foreground); -webkit-font-smoothing: antialiased; }
+button,input,select,textarea { font-family: inherit; }
+::selection { background: #cdf22b; color: #181a20; }
+:is(button,a,input,textarea,select):focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+.app-shell .sidebar { background:#fff; border-color:var(--border); }
+.app-shell .brand-mark,.access-page .access-mark { background:var(--primary); color:var(--accent); font-family:inherit; font-weight:750; border-radius:10px; }
+.app-shell .brand-name,.access-page .access-brand { color:var(--foreground); letter-spacing:-.6px; }
+.app-shell .brand-name span { color:var(--primary); }
+.app-shell .brand-caption { font-family:inherit; font-size:11px; letter-spacing:0; text-transform:lowercase; color:var(--muted-foreground); }
+.app-shell .nav-label { font-family:inherit; font-size:12px; font-weight:500; letter-spacing:0; text-transform:capitalize; color:var(--muted-foreground); }
+.app-shell .workspace-picker { border-color:var(--border); border-radius:10px; background:#fff; }
+.app-shell :is(.workspace-avatar,.account-avatar,.top-avatar) { background:var(--secondary); color:var(--primary); border-radius:8px; }
+.app-shell .nav-item,.app-shell .nav-group-toggle { color:#50586a; font-size:13px; font-weight:450; border-radius:8px; box-shadow:none; }
+.app-shell .nav-item svg,.app-shell .nav-group-toggle svg { color:#697184; }
+.app-shell .nav-item:hover,.app-shell .nav-group-toggle:hover { background:#f1f3fb; color:var(--primary); }
+.app-shell .nav-item.active { background:var(--accent); color:#1b2105; font-weight:600; box-shadow:none; }
+.app-shell .nav-item.active svg { color:#1b2105; }
+.app-shell .nav-group-toggle.group-active { color:var(--primary); background:var(--secondary); }
+.app-shell .topbar { background:#fff; border-color:var(--border); }
+.app-shell :is(.crumb,.crumb b,.live-indicator) { color:var(--muted-foreground); }
+.app-shell .page-heading h1,.app-shell .cs-heading h1,.app-shell .lp-heading h1 { color:var(--foreground); font-size:28px; font-weight:650; letter-spacing:-.035em; }
+.app-shell :is(.page-heading p,.panel-heading p,.setup-copy p,.metric-top,.metric-note,.toolbar-subtitle,.workspace-meta small,.account-info small) { color:var(--muted-foreground); }
+.app-shell .eyebrow,.app-shell .panel-period,.app-shell .funnel-index { font-family:inherit; font-size:12px; letter-spacing:0; text-transform:none; color:var(--muted-foreground); }
+.app-shell :is(.panel,.metric-card,.table-panel,.cs-panel,.cs-table-wrap) { box-shadow:none; border-color:var(--border); border-radius:12px; }
+.app-shell .metric-icon { color:var(--primary); background:transparent; border:0; }
+.app-shell :is(.metric-value,.data-table,.cs-table-wrap,.source-metrics,.daily-report) { font-variant-numeric:tabular-nums; }
+.app-shell .metric-value { color:var(--foreground); font-weight:600; }
+.app-shell .setup-banner { background:#fff; border-color:var(--border); box-shadow:none; }
+.app-shell .setup-symbol { background:var(--secondary); color:var(--primary); }
+.app-shell .funnel-meter,.app-shell .source-meter { background:var(--muted); }
+.app-shell .funnel-meter i,.app-shell .source-meter i { background:var(--primary); }
+.app-shell .plan-note { background:#f5f8e8; border-color:#e2e9c6; color:#3e481c; }
+.app-shell .plan-note span { color:#58613a; }
+.app-shell button.inline-flex { font-weight:550; border-radius:8px; box-shadow:none; }
+.app-shell button.bg-primary { background:var(--primary); color:#fff; border-color:var(--primary); }
+.app-shell button.bg-primary:hover { background:var(--brand-hover); }
+.app-shell button.bg-accent { background:var(--accent); color:var(--accent-foreground); }
+.app-shell button.bg-card { background:#fff; border-color:var(--input); color:var(--foreground); }
+.app-shell button.bg-card:hover { background:var(--muted); }
+.app-shell :is(input,select,textarea) { accent-color:var(--primary); }
+.app-shell input.h-10,.app-shell select.h-10 { border-color:var(--input); border-radius:8px; color:var(--foreground); }
+.app-shell .icon-button { box-shadow:none; color:var(--muted-foreground); }
+.app-shell :is(.data-table th,.data-table td,.cs-table-wrap th,.cs-table-wrap td) { border-color:var(--border); }
+.app-shell .data-table th { font-size:12px; letter-spacing:0; text-transform:none; font-family:inherit; color:var(--muted-foreground); }
+.app-shell .dialog,.app-shell .cs-dialog,.app-shell .lp-dialog { border-color:var(--border); }
+.access-page { background:#fff; color:var(--foreground); font-family:'Geist Variable','Geist',system-ui,sans-serif; }
+.access-page .access-panel { background:#f2f4fb; border-radius:14px; }
+.access-page .access-panel h1,.access-page .access-context h2 { font-weight:600; letter-spacing:-.035em; }
+.access-page .access-flow { border-left:4px solid var(--accent); padding-left:20px; }
+.access-page .access-primary { background:var(--primary); border-radius:8px; }
+.access-page .access-primary:hover { background:var(--brand-hover); }
+.access-page .access-primary:disabled { background:#676e80; }
+.access-page .access-panel input { border-color:var(--input); }
+.app-shell .daily-report { font-family:inherit; color:var(--foreground); }
+.app-shell .daily-report .recon-primary { background:var(--primary); border-color:var(--primary); color:#fff; }
+.app-shell .daily-report .recon-primary:hover { background:var(--brand-hover); }
+.app-shell .daily-report button,.app-shell .daily-report input,.app-shell .daily-report select { border-color:var(--input); border-radius:8px; }
+.app-shell .daily-report :is(.recon-panel,.recon-stats) { border-radius:12px; }
+.app-shell .lp-tabs .active,.app-shell .lp-tabs button[aria-selected=true] { color:var(--primary); border-color:var(--primary); }
+.app-shell .offline-header-actions button,.app-shell .offline-tabs button.active { border-radius:8px; }
+@media(max-width:620px) {
+  .app-shell .page-heading h1,.app-shell .cs-heading h1,.app-shell .lp-heading h1 { font-size:24px; }
+  .app-shell .sidebar { background:#fff; }
+  .access-page .access-flow { padding-left:16px; }
+}
+.app-shell .source-track { background:var(--muted); }
+.app-shell .source-track span,.app-shell .source-dot { background:var(--primary); }
+.app-shell .overview-grid { align-items:start; }
+.app-shell .status-badge { color:#445064; background:#f4f6fb; border-color:var(--border); font-size:12px; }
+.app-shell .source-name b,.app-shell .funnel-row b { font:500 12px 'Geist Variable','Geist',sans-serif; font-variant-numeric:tabular-nums; }
+.app-shell .panel-heading h2,.app-shell .toolbar-title,.app-shell .empty-state h3 { color:var(--foreground); }
+.app-shell .text-action,.app-shell .panel-link,.app-shell .event-logs-link { color:var(--primary); }
+.app-shell .offline-period-tabs button.active,.app-shell .analyzer-breakdown-tabs button.active { color:#fff; background:var(--primary); box-shadow:none; }
+.app-shell .offline-report-chip.selected { border-color:var(--primary); background:var(--secondary); box-shadow:none; }
+.app-shell .setup-symbol { color:var(--primary); background:transparent; }
+@media(min-width:621px) and (max-width:1150px) {
+  .app-shell .metrics-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .app-shell .metric-value { overflow-wrap:anywhere; }
+}
+@media(min-width:621px) and (max-width:1150px) {
+  .app-shell .setup-banner { display:grid; grid-template-columns:32px minmax(0,1fr); gap:16px; align-items:start; }
+  .app-shell .setup-copy { min-width:0; }
+  .app-shell .setup-actions { grid-column:2; margin-left:0; justify-content:flex-start; flex-wrap:wrap; }
+}

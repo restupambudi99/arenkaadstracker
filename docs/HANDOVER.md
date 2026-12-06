@@ -60,3 +60,6 @@ Migration terakhir 0030; Worker 6da0c6a6-22cf-499a-aaaa-c7c076bb77fc. Dua akun p
 
 ## Report bulanan terbaru
 Menu Report /reports/daily; migration terakhir 0031, Worker 98e8f760-843f-48c8-ba11-ad76b1502f59. Baca docs/REPORT_MONTHLY_2026-12-06.md sebelum mengubah perhitungan cohort/ROAS dan impor penerimaan. Biaya Meta masih import/paste, tidak ada OAuth Insights baru. Impor pengiriman tidak mengirim Purchase ulang. Kredensial dan data pelanggan tidak dicatat dalam dokumen ini. Tugas email reset sebelumnya masih 503.
+
+## Tema UI terbaru
+Palet pemilik sekarang biru #1E45FB / lime #CDF22B, font Geist Variable, diimplementasikan lewat src/saas-theme.css dan token CSS modul. Aturan ini menggantikan warna hijau/DM Sans lama pada MASTER.md. Backend tidak diubah. Deployment terbaru da6dce4d-a72d-40d6-89cb-748bc129514f, migration tetap 0031. Baca docs/UI_THEME_2026-12-06.md. Sinkronisasi Notion tertunda karena object_not_found pada halaman proyek lama; jangan buat proyek duplikat. Semua perubahan UI disimpan ke Git sebagai checkpoint. Reset email lama masih 503.
