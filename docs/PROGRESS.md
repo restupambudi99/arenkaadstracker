@@ -1,0 +1,32 @@
+# Progres Arenka Trackers
+
+Notion: https://app.notion.com/p/42e8d523635c81f3a5decbf3b9708b9d
+Repository: https://github.com/restupambudi99/arenkaadstracker/tree/codex/cspoint-additions
+
+## 6 Desember 2026 — pencatatan dan handover
+
+Status: selesai membuat halaman Notion dan panduan handover; commit/push dokumentasi dicatat melalui riwayat Git. Perubahan dokumentasi saja, tidak memerlukan deployment atau tes aplikasi baru. Notion memuat hasil terverifikasi, batas pemeriksaan dan tindak lanjut. Aturan simpan permanen ditambahkan ke AGENTS.md. Tautan halaman ini dan docs/HANDOVER.md menjadi pintu masuk agen selanjutnya.
+
+## Hasil aplikasi terakhir
+
+| Commit | Perubahan | Bukti |
+| --- | --- | --- |
+| a208436 | Inbox menggunakan koneksi QR bersama | Verifikasi satu nomor tersambung; build dan regresi lulus |
+| 75df176 | Greeting QR, pesanan dikonfirmasi, model Fallback | Uji AI HTTP 200 dan regresi CAPI |
+| 0bbad35 | PDF tarif format tabel | 5.139 baris, Baguala 65000 |
+| 9b67a17 | ViewContent saat chat awal berkode | Diterima Meta HTTP 200, 1 event |
+| 5c0556a | Aturan alamat dan referensi kode pos | 30 tes lulus dan build berhasil |
+| b0ad63d | Rekap format alamat/produk gabungan | 31 tes lulus, Purchase ADSKYG1 259000/40 pcs diterima Meta |
+
+Worker terakhir: 7c4f2415-4f11-4dea-99f9-707a40200f8c. Migration terakhir: 0029. Detail di docs/PURCHASE_RECAP_FIX_2026-12-06.md dan dokumen fitur lainnya.
+
+## Berikutnya
+
+- Pantau alur chat berikutnya hingga Purchase, tanpa mengirim ulang histori.
+- Periksa atribusi dan kualitas sinyal di Meta; API accepted bukan bukti atribusi.
+- Tinjau pembatalan/retur serta modul lain sesuai kebutuhan pengguna.
+- Lanjutkan audit tampilan ponsel dan integrasi yang belum diverifikasi.
+
+## Format entri selanjutnya
+
+Tanggal/waktu lokal; perubahan dan alasan; status; bukti validasi; commit; deployment bila ada; batas/risiko; langkah berikutnya; status pembaruan Notion. Jangan menyimpan data pribadi pelanggan atau secret. Catat Notion tertunda di sini bila konektor tidak tersedia.

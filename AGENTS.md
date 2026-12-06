@@ -1,5 +1,15 @@
 # Arenka Ads Tracker
 
+## Wajib simpan progres dan handover (instruksi pemilik)
+- Notion proyek: https://app.notion.com/p/42e8d523635c81f3a5decbf3b9708b9d (arenka trackers). Perbarui progres manusia pada halaman yang sama; jangan membuat proyek duplikat.
+- Sebelum melanjutkan pekerjaan, baca `docs/HANDOVER.md` dan `docs/PROGRESS.md`, lalu periksa git status dan commit terbaru.
+- Setiap unit perubahan kode, konfigurasi, migration, deploy, perbaikan data, dan keputusan alur harus dicatat dan disimpan. Perubahan kode/dokumentasi wajib di-commit dan di-push ke GitHub; tambahkan progres dan dampaknya ke Notion. Simpan checkpoint saat berpindah tugas atau menyerahkan ke agen lain.
+- Catatan minimal: perubahan, alasan, status (sedang dikerjakan/selesai/terhambat), bukti validasi, commit/versi deployment, serta langkah berikutnya. Jangan menyatakan selesai jika belum diverifikasi.
+- Jika Notion tidak tersedia, simpan pembaruan pengganti di `docs/PROGRESS.md`, commit/push, dan tandai sinkronisasi Notion tertunda. Jika push gagal, laporkan commit lokal dan hambatan; jangan mengaku sudah tersimpan di GitHub.
+- Jangan masukkan token, password, sesi WhatsApp, nomor pelanggan, alamat lengkap, atau transkrip privat ke Git/Notion. Jangan ikut commit perubahan lokal yang tidak terkait.
+- Aturan ini bagian dari setiap pekerjaan agen, bukan klaim sinkronisasi otomatis di latar belakang. Terapkan tanpa meminta ulang izin pencatatan yang sudah diberikan pemilik.
+
+
 ## Bahasa dan konteks
 - Jelaskan pekerjaan kepada pemilik repo dalam Bahasa Indonesia.
 - Ikuti `design-system/arenka-ads-tracker/MASTER.md` untuk perubahan UI.

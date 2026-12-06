@@ -1,0 +1,56 @@
+# Handover Arenka Ads Tracker
+
+## Mulai di sini
+
+- Baca AGENTS.md dan docs/PROGRESS.md. Semua komunikasi kepada pemilik memakai Bahasa Indonesia.
+- Progres manusia: [arenka trackers di Notion](https://app.notion.com/p/42e8d523635c81f3a5decbf3b9708b9d).
+- Repository: https://github.com/restupambudi99/arenkaadstracker. Branch aktif saat handover: codex/cspoint-additions. Periksa ulang branch/status sebelum bekerja.
+- Aplikasi: https://trackers.arenka.biz.id. Jangan menyamakan akun EmDash CMS dengan runtime tracker.
+
+## Arsitektur dan jalur penting
+
+| Area | Lokasi |
+| --- | --- |
+| Dashboard dan Leads, Meta CAPI | src/App.tsx |
+| Inbox/status QR bersama | src/features/cspoint/WhatsAppWorkspace.tsx, useQrConnection.ts, WhatsApp.tsx |
+| API, workspace, pesanan, pengiriman CAPI | worker/index.ts, worker/meta-capi.ts |
+| Bridge gateway dan AI Agent | worker/cspoint/index.ts |
+| Balasan AI, pengamanan rekap | shared/cspoint/compose-reply.mjs, prompt.mjs, reply-rules.mjs, confirmed-order.mjs |
+| Kode creative, alamat, tarif | shared/cspoint/ctwa-codes.mjs, address-context.mjs, shipping.mjs |
+| Gateway Baileys | services/cspoint-gateway/server.mjs |
+| Landing page dan spreadsheet | worker/landing-pages.ts, worker/google-sheets.ts |
+| UI bersama | design-system/arenka-ads-tracker/MASTER.md |
+
+Semua query aplikasi wajib mengikuti workspace_id. Secret hanya di environment privat; jangan mencetaknya. Migration yang sudah diterapkan tidak diedit, selalu tambah migration baru.
+
+## Keputusan produk terkini
+
+Greeting Ads + produk + V/C/G + nomor dan kode manual dikenali tanpa membedakan kapital. QR mengirim ViewContent via CAPI untuk sinyal awal tanpa menunggu alamat. LeadSubmitted tetap untuk jalur resmi WABA/referral. Kode Ads adalah atribusi creative internal, tidak diubah menjadi ctwa_clid.
+
+Purchase berarti pelanggan menyetujui rekap lengkap (produk, jumlah, alamat/patokan, nominal), termasuk COD; bukan uang sudah diterima. Konfirmasi YA PESAN membentuk satu order dan Purchase. ID rekap menjadi confirmation_key dan ID event stabil mencegah duplikasi. Resi/diterima tidak menambah Purchase/nilai kedua. Pesanan lama tanpa confirmed_at tetap mempunyai jalur legacy saat diterima.
+
+AI memakai instruksi tersimpan, katalog, knowledge, dan hasil tarif PDF. Parser mendukung format panah dan tabel empat kolom. Memori alamat mencegah pertanyaan berulang; lookup kode pos Emsifa hanya referensi bila satu kandidat lengkap cocok. Alamat asli tidak ditimpa otomatis. Percakapan gateway dibatasi 30 pesan, bukan ingatan tak terbatas.
+
+## Kondisi terverifikasi terakhir
+
+Commit aplikasi b0ad63d. Worker 7c4f2415-4f11-4dea-99f9-707a40200f8c. Migration terakhir 0029_meta_view_content.sql. Gateway sudah diperbarui dan tersambung kembali; service khusus arenka-qr-gateway terpisah dari CSPoint lama.
+
+31 tes CSPoint/CAPI lulus, build berhasil. Purchase uji percakapan ADSKYG1 senilai 259000 untuk 40 pcs sudah diterima Meta (sent, HTTP 200, events_received 1). ViewContent sebelumnya diterima. Penerimaan API tidak membuktikan atribusi iklan atau perbaikan kualitas leads.
+
+Model workspace sempat hermes (404), diperbaiki menjadi combo Fallback yang benar. Agent kemudian disimpan/diaktifkan pemilik dan uji Node bridge menghasilkan balasan HTTP 200. Jangan mengganti instruksi privat atau model tanpa konteks baru.
+
+## Validasi dan deploy
+
+npm run test:cspoint untuk regresi AI/gateway/CAPI; npm run build untuk TypeScript dan asset. Pilih tes sesuai perubahan. npm run db:remote hanya bila ada migration baru; npm run deploy untuk Worker. Login Wrangler mungkin perlu diperbarui.
+
+Gateway VPS bukan Worker: deployment modul memerlukan backup sumber dan restart hanya service Arenka. Pertahankan direktori sesi/data dan environment. Baca docs/DEPLOY_QR_2026-12-06.md sebelum menyentuh gateway. Jangan mengirim pesan pelanggan atau konversi palsu sebagai tes tanpa instruksi yang sesuai.
+
+## Pekerjaan yang belum terbukti selesai
+
+Pantau chat pelanggan berikutnya serta pencocokan/atribusi Meta. Tinjau pembatalan/retur dan pelaporan Purchase. Audit integrasi Google Sheets/landing page/Offline Tracking sesuai kasus pengguna; tidak semua modul telah diaudit ulang dalam sesi terakhir. Tampilan ponsel belum terverifikasi penuh karena override viewport sebelumnya tidak diterapkan.
+
+Saat handover terdapat perubahan lokal tak terkait pada migrations 0006–0011 (baris kosong) dan worker-configuration.d.ts untracked. Jangan stage/reset massal. Periksa status aktual karena keadaan ini dapat berubah.
+
+## Penyimpanan wajib
+
+Perbarui docs/PROGRESS.md dan Notion sesudah setiap unit perubahan yang berarti, termasuk konfigurasi/deploy/perbaikan data. Commit/push hanya file terkait. Tulis hash, hasil validasi, versi deploy, risiko/batas dan langkah berikutnya. Jika salah satu tujuan simpan gagal, gunakan catatan pengganti di Git, nyatakan tertunda, dan sinkronkan kembali saat akses pulih. Tidak ada integrasi sinkronisasi latar belakang yang dibuat.
