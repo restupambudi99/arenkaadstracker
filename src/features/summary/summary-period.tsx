@@ -1,3 +1,4 @@
+import SummaryExport from './SummaryExport';
 import {useEffect,useMemo,useState} from 'react';
 import {api} from '../../lib/utils';
 import './summary-period.css';
@@ -5,7 +6,7 @@ import './summary-period.css';
 type Mode='day'|'month'|'year';
 type Daily={day:string;leads:number;closing:number};
 type Monthly={month:string;leads:number;closing:number};
-type Summary={leads:number;closing:number;revenue:number;spend:number;roas:number|null;events:number;stages:{status:string;count:number}[];sources:{source:string;count:number}[];daily:Daily[];monthly:Monthly[];available_years:number[];from:string;to:string;offset:number;history_year:number};
+type Summary={generated_at:string;leads:number;closing:number;revenue:number;spend:number;roas:number|null;events:number;stages:{status:string;count:number}[];sources:{source:string;count:number}[];daily:Daily[];monthly:Monthly[];available_years:number[];from:string;to:string;offset:number;history_year:number};
 const currentDay=(offset=420)=>new Date(Date.now()+offset*60_000).toISOString().slice(0,10);
 const dateText=(day:string,options:Intl.DateTimeFormatOptions={dateStyle:'long'})=>new Intl.DateTimeFormat('id-ID',{...options,timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
 const monthText=(month:string)=>dateText(month+'-01',{month:'long',year:'numeric'});
@@ -27,7 +28,7 @@ export function SummaryFilters({state:s}:{state:State}){
   <div className="summary-filter-row"><div className="summary-mode" role="group" aria-label="Kelompokkan berdasarkan">{([['day','Hari'],['month','Bulan'],['year','Tahun']] as const).map(([mode,label])=><button key={mode} aria-pressed={s.mode===mode} onClick={()=>s.setMode(mode)}>{label}</button>)}</div>
   {s.mode==='day'?<label>Tanggal<input type="date" value={s.anchor} onChange={e=>{if(/^\d{4}-\d{2}-\d{2}$/.test(e.target.value))s.setAnchor(e.target.value)}}/></label>:<>{s.mode==='month'&&<label>Bulan<select value={s.month.slice(5)} onChange={e=>s.setAnchor(`${s.year}-${e.target.value}-01`)}>{Array.from({length:12},(_,i)=>{const value=String(i+1).padStart(2,'0');return <option key={value} value={value}>{dateText(`2026-${value}-01`,{month:'long'})}</option>})}</select></label>}<label>Tahun<select value={s.year} onChange={e=>s.setAnchor(`${e.target.value}-${s.month.slice(5)}-01`)}>{years.map(y=><option key={y}>{y}</option>)}</select></label></>}
   <label>Zona waktu<select value={s.offset} onChange={e=>s.setOffset(Number(e.target.value))}><option value={420}>WIB · UTC+7</option><option value={480}>WITA · UTC+8</option><option value={540}>WIT · UTC+9</option></select></label>
-  <div className="summary-period-actions"><button aria-label="Periode sebelumnya" onClick={()=>s.shift(-1)}>←</button><button onClick={()=>{s.setAnchor(currentDay(s.offset));s.setMode('day')}}>Hari ini</button><button aria-label="Periode berikutnya" onClick={()=>s.shift(1)}>→</button><button disabled={s.loading} onClick={s.reload}>Muat ulang</button></div></div>
+  <div className="summary-period-actions"><button aria-label="Periode sebelumnya" onClick={()=>s.shift(-1)}>←</button><button onClick={()=>{s.setAnchor(currentDay(s.offset));s.setMode('day')}}>Hari ini</button><button aria-label="Periode berikutnya" onClick={()=>s.shift(1)}>→</button><button disabled={s.loading} onClick={s.reload}>Muat ulang</button><SummaryExport data={s.summary} mode={s.mode} loading={s.loading||s.summary?.from!==s.from||s.summary?.to!==s.to||s.summary?.offset!==s.offset}/></div></div>
   <p className="summary-period-title"><strong>{s.title}</strong><span>{dateText(s.from)}{s.from!==s.to?` – ${dateText(s.to)}`:''}</span></p>
   <p className="summary-period-note">Leads dihitung dari tanggal pertama masuk. Status closing adalah status terkini dari leads pada periode tersebut.</p>
   {s.loading&&<p role="status">Memuat leads periode ini…</p>}{s.error&&<p role="alert" className="summary-period-error">{s.error} <button onClick={s.reload}>Coba lagi</button></p>}

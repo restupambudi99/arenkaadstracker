@@ -66,3 +66,6 @@ Palet pemilik sekarang biru #1E45FB / lime #CDF22B, font Geist Variable, diimple
 
 ## Ringkasan per periode terbaru — 8 Desember 2026
 Filter Hari/Bulan/Tahun dan rincian tanggal lengkap tersedia di Ringkasan, berikut riwayat bulanan. API /api/summary sekarang menerima from/to/offset dan mengembalikan daily/monthly/available_years; default API tanpa query awal bulan sampai hari ini, UI meminta bulan penuh. Closing historis adalah status terkini cohort first_seen, bukan snapshot masa lalu. Baca docs/SUMMARY_PERIOD_2026-12-08.md. Deploy 86439d73-211b-4577-a7b3-e4980f221611; migration tetap 0031. Build dan 34 tes lulus. Notion masih tertunda (object_not_found); sinkronkan catatan Git ke halaman proyek lama setelah akses dipulihkan.
+
+## Export Ringkasan terbaru — 8 Desember 2026
+Ringkasan → Export menyediakan XLSX empat tab, CSV dan salin tabel TSV; mengikuti periode/zona waktu. Hanya frontend, migration tetap 0031. Worker e63250ef-9ae0-4cc4-aad6-14b7a767db8e, build dan 3 tes ekspor lulus, unduhan browser serta asset produksi diverifikasi. Baca docs/SUMMARY_EXPORT_2026-12-08.md. write-excel-file dipin 4.1.1 untuk dependency minimal, dimuat lazy. Tidak ada koneksi langsung Google Sheets baru. Notion tetap tertunda object_not_found. Perubahan migrations 0006–0011 dan worker-configuration.d.ts tak terkait tetap tidak ikut commit.
