@@ -25,7 +25,9 @@ test('QR, labels, unread state, scoped inbox, manual reply and pause use the gat
     assert.equal((await (await request('/conversations')).json())[0].unreadCount,0);
     await request('/conversations/unread','POST',{jid,instance:'default'});
     assert.equal((await (await request('/conversations')).json())[0].unreadCount,1);
-    assert.equal((await request('/send','POST',{jid,instance:'default',text:'Balasan manual'})).status,200);assert.equal(sent,1);assert.equal(state.paused('default',jid),true);
+    const manual=await request('/send','POST',{jid,instance:'default',text:'Balasan manual'});assert.equal(manual.status,200);assert.equal((await manual.json()).aiPaused,false);assert.equal(sent,1);assert.equal(state.paused('default',jid),false);
+    await request('/conversations/ai','POST',{jid,instance:'default',paused:true});
+    assert.equal((await (await request('/send','POST',{jid,instance:'default',text:'Balasan saat dijeda'})).json()).aiPaused,true);assert.equal(state.paused('default',jid),true);
     await request('/conversations/ai','POST',{jid,instance:'default',paused:false});assert.equal(state.paused('default',jid),false);
     assert.equal((await request('/labels/'+label.id,'DELETE')).status,200);
     assert.equal((await request('/disconnect','POST',{})).status,400);

@@ -46,9 +46,8 @@ export function createGateway({ workspace, token, messages, numbers, qrImage, st
         let jid=input.jid;
         if(jid!==undefined) {if(!messages.hasConversation(jid,number.id))throw fail('Percakapan tidak ditemukan pada nomor ini.',404);}
         else {const phone=normalizeWaPhone(input.phone);if(!phone)throw fail('Nomor tujuan tidak valid.');jid=await resolveWaJid(number.socket,phone);if(!jid)throw fail('Nomor tujuan tidak terdaftar.');}
-        state.pause(number.id,jid,true);
         const result=await sendText(number,jid,text,'cs');
-        return send(200,{id:result,status:'submitted',aiPaused:true});
+        return send(200,{id:result,status:'submitted',aiPaused:state.paused(number.id,jid)});
       }
       send(404,{error:'Endpoint tidak ditemukan.'});
     } catch(error) {send(error.status||500,{error:error.status?error.message:'Gateway gagal memproses permintaan.'});}

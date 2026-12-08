@@ -7,7 +7,7 @@ import QRCode from 'qrcode';
 import {openMessages} from './vendor/messages.mjs';
 import {openNumbers} from './vendor/wa-numbers.mjs';
 import {createGateway} from './http.mjs';
-import {openAutomation,createResponder} from './automation.mjs';
+import {openAutomation,createResponder,outgoingSource} from './automation.mjs';
 import {createWaVersion} from './wa-version.mjs';
 
 const {GATEWAY_TOKEN:token,ARENKA_WORKSPACE_ID:workspace,ARENKA_ORIGIN:origin}=process.env;
@@ -54,12 +54,10 @@ const numbers=await openNumbers({sessionDir:join(data,'session'),makeSocket:asyn
       const alt=String(message.key.remoteJidAlt||'');
       if(jid.endsWith('@lid')&&/^[1-9]\d{7,14}@s\.whatsapp\.net$/.test(alt))db.prepare('INSERT INTO arenka_phone_links VALUES(?,?,?) ON CONFLICT(instance,jid) DO UPDATE SET phone=excluded.phone').run(number.id,jid,alt.split('@')[0]);
       const outgoing=!!message.key.fromMe,timestamp=Number(message.messageTimestamp)*1000||Date.now();
-      // Only registered outbound IDs establish AI/CS provenance; historical echoes remain unknown.
-      const source=outgoing?messages.outboundSource(message.key.id,jid,number.id):'unknown';
+      const source=outgoing?outgoingSource(messages,number.id,jid,message.key.id,timestamp):'unknown';
       const saved={id:message.key.id,jid,text:text.slice(0,4000),name:message.pushName||'',outgoing,status:message.status,timestamp,instance:number.id,source:source||'unknown'};
       const fresh=messages.add(saved);
       if(fresh&&!outgoing&&Math.abs(Date.now()-timestamp)<120000)void reportIncomingLead(number,jid,message).catch(error=>console.warn('Incoming lead sync failed',error instanceof Error?error.name:'unknown'));
-      if(outgoing&&source!=='ai'&&Math.abs(Date.now()-timestamp)<120000)state.pause(number.id,jid,true);
       if(fresh&&!outgoing&&!numbers.owns(jid)&&Math.abs(Date.now()-timestamp)<120000)void respond(number,current,saved);
     }
   },onOpen() {},

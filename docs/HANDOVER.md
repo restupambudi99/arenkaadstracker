@@ -69,3 +69,6 @@ Filter Hari/Bulan/Tahun dan rincian tanggal lengkap tersedia di Ringkasan, berik
 
 ## Export Ringkasan terbaru — 8 Desember 2026
 Ringkasan → Export menyediakan XLSX empat tab, CSV dan salin tabel TSV; mengikuti periode/zona waktu. Hanya frontend, migration tetap 0031. Worker e63250ef-9ae0-4cc4-aad6-14b7a767db8e, build dan 3 tes ekspor lulus, unduhan browser serta asset produksi diverifikasi. Baca docs/SUMMARY_EXPORT_2026-12-08.md. write-excel-file dipin 4.1.1 untuk dependency minimal, dimuat lazy. Tidak ada koneksi langsung Google Sheets baru. Notion tetap tertunda object_not_found. Perubahan migrations 0006–0011 dan worker-configuration.d.ts tak terkait tetap tidak ikut commit.
+
+## Kolaborasi admin/AI terbaru — 8 Desember 2026
+Baca docs/AI_ADMIN_COLLAB_2026-12-08.md. Balasan manual tidak auto-pause lagi; source CS dikenali untuk pesan ponsel baru. Jeda eksplisit tetap memblokir AI, konteks bukan training lintas pelanggan. Worker 1945b3b2-4733-41ba-b782-2d0a7a0fae9d dan tiga modul gateway deployed; 36 tes lulus, koneksi pulih, uji internal 200. Snapshot 6 jeda lama masih ada; pelepasan massal ditolak auto-review karena belum ada izin spesifik. Jangan bypass penolakan dengan SQL/SSH. Minta izin pemilik lalu buka hanya chat yang disetujui, tanpa replay pesan. Backup privat tersedia di VPS. Notion tertunda object_not_found.

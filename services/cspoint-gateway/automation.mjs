@@ -1,3 +1,10 @@
+export function outgoingSource(messages, instance, jid, id, timestamp, now = Date.now()) {
+  const registered = messages.outboundSource(id, jid, instance);
+  if (registered === 'ai' || registered === 'cs') return registered;
+  // Only current unregistered echoes are human replies; old history has no reliable provenance.
+  return Math.abs(now - timestamp) < 120000 ? 'cs' : 'unknown';
+}
+
 export function openAutomation(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS arenka_pauses(instance TEXT NOT NULL,jid TEXT NOT NULL,paused INTEGER NOT NULL,PRIMARY KEY(instance,jid));
     CREATE TABLE IF NOT EXISTS arenka_ai_claims(instance TEXT NOT NULL,id TEXT NOT NULL,status TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(instance,id));`);
