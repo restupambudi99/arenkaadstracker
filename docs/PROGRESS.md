@@ -58,3 +58,6 @@ Gateway connected, agent enabled, model Fallback; uji AI internal HTTP 200 denga
 
 ## 8 Desember 2026 — Kolaborasi admin dan AI
 Balasan manual tidak lagi auto-pause AI; echo ponsel terbaru dikenali sebagai CS dan menjadi konteks lokal, sementara provenance AI/histori unknown dipertahankan. Jeda eksplisit dan pembatalan draf basi tetap berlaku. 36 tes lulus, build berhasil. Worker 1945b3b2-4733-41ba-b782-2d0a7a0fae9d; gateway dibackup, tiga modul deployed/hash cocok, service running dan API connected. Uji internal AI HTTP 200 tanpa pesan pelanggan. Pelepasan massal jeda lama ditolak review otomatis, belum dilakukan; snapshot terakhir 6 paused. Perlu izin eksplisit chat lama, jangan bypass lewat SSH/SQL. Notion object_not_found; checkpoint Git pengganti. Detail docs/AI_ADMIN_COLLAB_2026-12-08.md.
+
+## 8 Desember 2026 — Enam chat AI diaktifkan kembali
+Izin spesifik pemilik diterima. Tepat 6 jeda lama dilepas melalui API resmi; hasil verifikasi 0 paused dari 53 percakapan. Gateway connected dan uji internal AI 200/reply nonkosong. Tidak mengirim pesan WhatsApp atau replay histori. Tidak ada deploy/kode baru. Detail docs/AI_ADMIN_COLLAB_2026-12-08.md. Notion tertunda akses; checkpoint Git pengganti.

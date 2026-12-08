@@ -22,3 +22,6 @@ npm run test:cspoint: 36 lulus, termasuk provenance CS/AI, context tarif CS, dra
 
 ## Penyimpanan dan berikutnya
 Commit fitur ini adalah checkpoint GitHub. Notion masih object_not_found pada halaman proyek lama; jangan membuat proyek duplikat. Langkah berikutnya: minta izin spesifik untuk membuka jeda chat lama (snapshot terakhir 6), lalu ubah hanya status jeda yang disetujui tanpa mengirim ulang chat. Pantau pesan pelanggan baru secara aman.
+
+## Aktivasi jeda lama — 8 Desember 2026
+Pemilik memberi izin eksplisit: aktifkan kembali keenam percakapan dan cek lagi. Melalui endpoint resmi conversations/ai, tepat 6 chat diaktifkan; daftar sebelum 53 percakapan/6 paused, sesudah 0 paused. Guard menghentikan operasi jika ada lebih dari enam chat paused. Tidak ada replay histori atau pengiriman WhatsApp oleh skrip. Gateway connected/hasSession true, uji AI internal HTTP 200 dengan reply nonkosong. Tidak ada perubahan kode atau deployment baru; Worker tetap 1945b3b2-4733-41ba-b782-2d0a7a0fae9d. Hambatan persetujuan sebelumnya sudah terselesaikan oleh izin spesifik pengguna. Status jeda sekarang dapat berubah bila admin menekan Jeda AI secara eksplisit. Tidak membuktikan pengiriman end-to-end ke pelanggan; tunggu pesan pelanggan baru. Notion tetap tertunda object_not_found; simpan checkpoint Git pengganti.
