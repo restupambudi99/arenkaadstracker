@@ -63,3 +63,6 @@ Menu Report /reports/daily; migration terakhir 0031, Worker 98e8f760-843f-48c8-b
 
 ## Tema UI terbaru
 Palet pemilik sekarang biru #1E45FB / lime #CDF22B, font Geist Variable, diimplementasikan lewat src/saas-theme.css dan token CSS modul. Aturan ini menggantikan warna hijau/DM Sans lama pada MASTER.md. Backend tidak diubah. Deployment terbaru da6dce4d-a72d-40d6-89cb-748bc129514f, migration tetap 0031. Baca docs/UI_THEME_2026-12-06.md. Sinkronisasi Notion tertunda karena object_not_found pada halaman proyek lama; jangan buat proyek duplikat. Semua perubahan UI disimpan ke Git sebagai checkpoint. Reset email lama masih 503.
+
+## Ringkasan per periode terbaru — 8 Desember 2026
+Filter Hari/Bulan/Tahun dan rincian tanggal lengkap tersedia di Ringkasan, berikut riwayat bulanan. API /api/summary sekarang menerima from/to/offset dan mengembalikan daily/monthly/available_years; default API tanpa query awal bulan sampai hari ini, UI meminta bulan penuh. Closing historis adalah status terkini cohort first_seen, bukan snapshot masa lalu. Baca docs/SUMMARY_PERIOD_2026-12-08.md. Deploy 86439d73-211b-4577-a7b3-e4980f221611; migration tetap 0031. Build dan 34 tes lulus. Notion masih tertunda (object_not_found); sinkronkan catatan Git ke halaman proyek lama setelah akses dipulihkan.

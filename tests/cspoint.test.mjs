@@ -223,3 +223,21 @@ test('monthly reconciliation keeps lead cohorts, verified Meta, costs and receip
  const other=await(await request(path,{user:'b'})).json();assert.equal(other.totals.leads,1);assert.equal(other.totals.cost,0);assert.equal(other.totals.received_revenue,0);
  sqlite.close();
 });
+
+test('summary filters every metric by local lead cohort and exposes complete monthly history',async()=>{
+ const {sqlite,request}=fixture();
+ const add=(id,wid,stamp,status='Masuk WA',value=0)=>sqlite.prepare('INSERT INTO leads(id,workspace_id,name,first_seen,status,value,source) VALUES(?,?,?,?,?,?,?)').run(id,wid,id,stamp,status,value,'WhatsApp QR');
+ add('boundary','a','2025-12-31T18:30:00Z');add('closing','a','2026-01-15T12:00:00Z','Closing',150000);add('next-month','a','2026-01-31T18:00:00Z');add('february','a','2026-02-02T10:00:00Z');add('history','a','2024-05-01T10:00:00Z');add('other','b','2026-01-15T10:00:00Z','Closing',999000);
+ for(const [id,wid,day,spend] of [['jan','a','2026-01-15',50000],['feb','a','2026-02-01',90000],['private','b','2026-01-15',900000]])sqlite.prepare('INSERT INTO ad_costs(id,workspace_id,platform,campaign,spend,spend_date) VALUES(?,?,?,?,?,?)').run(id,wid,'Meta','Test',spend,day);
+ sqlite.prepare("INSERT INTO events(id,workspace_id,event_name,created_at) VALUES('event','a','ViewContent','2025-12-31T18:30:00Z')").run();
+ const path='/api/summary?from=2026-01-01&to=2026-01-31&offset=420';
+ const result=await request(path);assert.equal(result.status,200);const report=await result.json();
+ assert.equal(report.leads,2);assert.equal(report.closing,1);assert.equal(report.revenue,150000);assert.equal(report.spend,50000);assert.equal(report.roas,3);assert.equal(report.events,1);assert.equal(report.daily.length,31);assert.equal(report.daily[0].leads,1);assert.equal(report.daily[14].closing,1);assert.equal(report.daily.reduce((s,r)=>s+r.leads,0),2);assert.equal(report.sources.reduce((s,r)=>s+r.count,0),2);assert.equal(report.stages.reduce((s,r)=>s+r.count,0),2);
+ assert.equal(report.monthly.length,12);assert.equal(report.monthly[0].leads,2);assert.equal(report.monthly[1].leads,2);assert.equal(report.monthly[2].leads,0);assert.deepEqual(report.available_years,[2026,2024]);
+ const day=await(await request('/api/summary?from=2026-01-01&to=2026-01-01&offset=420')).json();assert.equal(day.leads,1);assert.equal(day.daily.length,1);assert.equal(day.revenue,0);assert.equal(day.spend,0);assert.equal(day.roas,null);
+ const year=await(await request('/api/summary?from=2026-01-01&to=2026-12-31')).json();assert.equal(year.leads,4);assert.equal(year.daily.length,365);assert.equal(year.monthly.reduce((s,r)=>s+r.leads,0),4);assert.equal(year.spend,140000);
+ const historic=await(await request('/api/summary?from=2024-05-01&to=2024-05-31')).json();assert.equal(historic.leads,1);assert.equal(historic.history_year,2024);assert.equal(historic.monthly[4].leads,1);
+ const empty=await(await request('/api/summary?from=2025-11-01&to=2025-11-30')).json();assert.equal(empty.leads,0);assert.equal(empty.daily.length,30);assert.ok(empty.daily.every(r=>r.leads===0));
+ for(const query of ['from=2026-02-30&to=2026-03-01','from=2026-02-02&to=2026-01-01','from=2024-01-01&to=2026-12-31','offset=999'])assert.equal((await request('/api/summary?'+query)).status,400);
+ assert.equal((await request(path,{user:null})).status,401);const other=await(await request(path,{user:'b'})).json();assert.equal(other.leads,1);assert.equal(other.revenue,999000);assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM leads').get().n,6);sqlite.close();
+});
