@@ -8,7 +8,7 @@ const slotOf = id => (id === 'default' ? 1 : Number(id.slice(1)));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // One linked device per slot. 'default' keeps the original session folder, so the existing number needs no new scan.
-export async function openNumbers({ sessionDir, makeSocket, useAuth, closeCodes, messages, onMessages, onOpen, onLabelEdit = () => {}, onLabelAssociation = () => {}, onVersionRejected = () => {}, logoutTimeout = 10000 }) {
+export async function openNumbers({ sessionDir, makeSocket, useAuth, closeCodes, messages, onMessages, onOpen, onContacts = () => {}, onLabelEdit = () => {}, onLabelAssociation = () => {}, onVersionRejected = () => {}, logoutTimeout = 10000 }) {
   const backupDir = process.env.SESSION_BACKUP_DIR || join(sessionDir, '..', 'session-backups');
   const numbersDir = join(sessionDir, '..', 'numbers');
   const slots = new Map();
@@ -113,6 +113,10 @@ export async function openNumbers({ sessionDir, makeSocket, useAuth, closeCodes,
         });
         current.ev.on('labels.edit', label => { if(isCurrent())onLabelEdit(number,label); });
         current.ev.on('labels.association', event => { if(isCurrent())onLabelAssociation(number,event); });
+        current.ev.on('contacts.upsert', contacts => {if(isCurrent())onContacts(number,contacts);});
+        current.ev.on('contacts.update', contacts => {if(isCurrent())onContacts(number,contacts);});
+        current.ev.on('lid-mapping.update', mapping => {if(isCurrent())onContacts(number,[{id:mapping.lid,phoneNumber:mapping.pn}]);});
+        current.ev.on('messaging-history.set', history => {if(isCurrent())onContacts(number,[...(history.contacts??[]),...(history.lidPnMappings??[]).map(m=>({id:m.lid,phoneNumber:m.pn}))]);});
         current.ev.on('messages.update', updates => {
           if (!isCurrent()) return;
           for (const { key, update } of updates) messages.updateReceipt(key, update.status, number.id);

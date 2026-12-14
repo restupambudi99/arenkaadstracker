@@ -73,12 +73,13 @@ test('concurrent requests share one socket and a successful connection clears th
 });
 
 test('business label events are forwarded only by the current socket and snapshot sync is scoped to regular',async t=>{
- const socket=mockSocket(),edits=[],associations=[],writes=[],sync=[];
+ const socket=mockSocket(),edits=[],associations=[],writes=[],sync=[],contacts=[];
  socket.resyncAppState=async(...args)=>sync.push(args);
- const numbers=await setup(t,async()=>socket,{useAuth:async()=>({state:{creds:{},keys:{set:async value=>writes.push(value)}},saveCreds:async()=>{}}),onLabelEdit:(n,l)=>edits.push([n.id,l]),onLabelAssociation:(n,a)=>associations.push([n.id,a])});
+ const numbers=await setup(t,async()=>socket,{useAuth:async()=>({state:{creds:{},keys:{set:async value=>writes.push(value)}},saveCreds:async()=>{}}),onContacts:(n,c)=>contacts.push([n.id,c]),onLabelEdit:(n,l)=>edits.push([n.id,l]),onLabelAssociation:(n,a)=>associations.push([n.id,a])});
  const n=numbers.get('default');await n.connect();socket.ev.emit('connection.update',{connection:'open'});
  socket.ev.emit('labels.edit',{id:'7',name:'penting',color:1});socket.ev.emit('labels.association',{type:'add',association:{type:'label_jid',chatId:'test@s.whatsapp.net',labelId:'7'}});
  assert.equal(edits[0][1].name,'penting');assert.equal(associations.length,1);
+ socket.ev.emit('lid-mapping.update',{lid:'123@lid',pn:'628000000000@s.whatsapp.net'});assert.deepEqual(contacts[0],['default',[{id:'123@lid',phoneNumber:'628000000000@s.whatsapp.net'}]]);
  await n.syncBusinessLabels(true);assert.deepEqual(writes,[{'app-state-sync-version':{regular:null}}]);assert.deepEqual(sync,[[['regular'],false]]);
  const old=n.detach();old.ev.emit('labels.edit',{id:'8',name:'stale'});assert.equal(edits.length,1);
 });

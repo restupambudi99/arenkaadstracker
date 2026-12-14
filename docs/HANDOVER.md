@@ -75,3 +75,6 @@ Baca docs/AI_ADMIN_COLLAB_2026-12-08.md. Balasan manual tidak auto-pause lagi; s
 
 ## Pembaruan status jeda lama
 Izin eksplisit pemilik sudah diberikan dan keenam chat diaktifkan kembali pada 8 Desember 2026. API memverifikasi 0 paused dari 53 percakapan, gateway connected, uji AI internal 200. Tidak replay pesan lama. Catatan tunggu persetujuan sebelumnya telah terselesaikan; jangan membuka jeda baru tanpa instruksi pengguna. Lihat bagian terakhir docs/AI_ADMIN_COLLAB_2026-12-08.md.
+
+## 14 Desember 2026 — Label native dan Fallback: verifikasi produksi
+Worker 2d3b5227-2226-4b7f-9baa-b5d16b580203 dan migration 0032–0033 live; gateway active/connected. 41 tes dan build lulus. Label native terverifikasi di browser (26 definisi, filter Penting), 30 Purchase label berstatus sent di D1 dengan HTTP 200/events_received >=1. Mapping kontak lama dan nominal yang belum tersedia tetap pending; tidak mengarang transaksi. Binding pesan/order mencegah duplikasi dengan alur AI. Fallback masih aktif, uji internal balasan 200/nonkosong, 0 paused dari 200 chat terakhir; end-to-end balasan pelanggan belum diuji. Detail docs/WHATSAPP_BUSINESS_LABELS_2026-12-14.md. Notion object_not_found, sinkronisasi tertunda; checkpoint Git pengganti. Checkpoint awal c82566a; commit berikutnya menyimpan penyempurnaan ini.

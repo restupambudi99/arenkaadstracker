@@ -16,7 +16,11 @@ if (!token || token.length<32 || !workspace || !origin || new URL(origin).protoc
 const data=resolve(process.env.DATA_DIR||'./data');
 await mkdir(data,{recursive:true,mode:0o700});
 const dbPath=join(data,'cspoint.sqlite'),messages=openMessages(dbPath),db=new DatabaseSync(dbPath),state=openAutomation(db);
-const businessLabels=openBusinessLabels(db);
+function phoneAliases(instance,jid){
+  if(jid.endsWith('@lid')){const p=db.prepare('SELECT phone FROM arenka_phone_links WHERE instance=? AND jid=?').get(instance,jid)?.phone;return p?[p+'@s.whatsapp.net']:[];}
+  return db.prepare('SELECT jid FROM arenka_phone_links WHERE instance=? AND phone=?').all(instance,jid.split('@')[0]).map(r=>r.jid);
+}
+const businessLabels=openBusinessLabels(db,{aliases:phoneAliases});
 db.exec('CREATE TABLE IF NOT EXISTS arenka_identity(id INTEGER PRIMARY KEY CHECK(id=1),workspace TEXT NOT NULL)');
 db.exec('CREATE TABLE IF NOT EXISTS arenka_phone_links(instance TEXT NOT NULL,jid TEXT NOT NULL,phone TEXT NOT NULL,PRIMARY KEY(instance,jid))');
 db.prepare('INSERT OR IGNORE INTO arenka_identity VALUES(1,?)').run(workspace);
@@ -55,7 +59,8 @@ async function syncClosings(){
     let phone=row.jid.endsWith('@s.whatsapp.net')?row.jid.split('@')[0]:db.prepare('SELECT phone FROM arenka_phone_links WHERE instance=? AND jid=?').get(row.instance,row.jid)?.phone;
     if(!phone&&row.jid.endsWith('@lid')){try{const pn=await numbers.get(row.instance).socket?.signalRepository?.lidMapping?.getPNForLID(row.jid);if(pn&&/^[1-9]\d{7,14}@s\.whatsapp\.net$/.test(pn)){phone=pn.split('@')[0];db.prepare('INSERT INTO arenka_phone_links VALUES(?,?,?) ON CONFLICT(instance,jid) DO UPDATE SET phone=excluded.phone').run(row.instance,row.jid,phone);}}catch{}}
     if(!phone){businessLabels.finish(row,{reason:'waiting_phone_mapping'});continue;}
-    const thread=messages.thread(row.jid,row.instance).slice(-30);
+    const thread=[row.jid,...phoneAliases(row.instance,row.jid)].flatMap(jid=>messages.thread(jid,row.instance)).sort((a,b)=>a.timestamp-b.timestamp).slice(-30);
+    if(!thread.length){businessLabels.finish(row,{reason:'waiting_conversation'});continue;}
     try{
       const response=await fetch(`${origin.replace(/\/$/,'')}/cspoint-bridge/${encodeURIComponent(workspace)}/label-closing`,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({instance:row.instance,label_id:row.label_id,label_name:row.name,phone,name:thread.findLast(m=>!m.outgoing)?.name??'',thread:thread.map(m=>({id:m.id,text:m.text,outgoing:!!m.outgoing,source:m.source}))})});
       businessLabels.finish(row,response.ok?await response.json():{reason:'bridge_http_'+response.status});
@@ -63,6 +68,7 @@ async function syncClosings(){
   }}finally{syncingClosings=false;}
 }
 const numbers=await openNumbers({sessionDir:join(data,'session'),makeSocket:async auth=>makeWASocket({auth,version:await waVersion.get(),logger,markOnlineOnConnect:false,syncFullHistory:false}),onVersionRejected:()=>waVersion.invalidate(),useAuth:useMultiFileAuthState,closeCodes:DisconnectReason,messages,
+  onContacts(number,contacts){for(const c of contacts){const lid=c.lid??(c.id?.endsWith('@lid')?c.id:null),pn=c.phoneNumber??(c.id?.endsWith('@s.whatsapp.net')?c.id:null);if(lid&&pn&&/^\d+@lid$/.test(lid)&&/^[1-9]\d{7,14}@s\.whatsapp\.net$/.test(pn))db.prepare('INSERT INTO arenka_phone_links VALUES(?,?,?) ON CONFLICT(instance,jid) DO UPDATE SET phone=excluded.phone').run(number.id,lid,pn.split('@')[0]);}},
   onLabelEdit(number,label){businessLabels.edit(number.id,label);},
   onLabelAssociation(number,event){businessLabels.associate(number.id,event);},
   onMessages(number,current,batch) {

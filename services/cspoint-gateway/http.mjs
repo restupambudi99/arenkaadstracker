@@ -33,7 +33,7 @@ export function createGateway({ workspace, token, messages, numbers, qrImage, st
       if (method==='GET' && path==='/conversations') return send(200,messages.list().map(row=>({...row,...(businessLabels?{labels:businessLabels.forChat(row.instance,row.jid)}:{}),aiPaused:state.paused(row.instance,row.jid)})));
       if (method==='GET' && path==='/messages') {const {jid,instance}=conversation();return send(200,messages.thread(jid,instance));}
       if (method==='GET' && path==='/labels') return send(200,businessLabels?businessLabels.list():messages.labels());
-      if(businessLabels&&method==='POST'&&path==='/labels/sync'){const n=selected();await n.syncBusinessLabels(!businessLabels.synced(n.id));businessLabels.markSynced(n.id);return send(200,{synced:true,labels:businessLabels.list().length});}
+      if(businessLabels&&method==='POST'&&path==='/labels/sync'){const n=selected();await n.syncBusinessLabels(!businessLabels.synced(n.id));businessLabels.markSynced(n.id);businessLabels.recheck(n.id);return send(200,{synced:true,labels:businessLabels.list().length});}
       if(businessLabels&&((path==='/labels'&&method==='POST')||(path.startsWith('/labels/')&&method==='DELETE')||path==='/conversations/labels'))throw fail('Ubah label asli melalui WhatsApp Bisnis. Dashboard hanya menampilkan hasil sinkronisasi.',409);
       if (method==='POST' && path==='/labels') return send(200,messages.saveLabel(input));
       if (method==='DELETE' && /^\/labels\/[a-zA-Z0-9-]{1,64}$/.test(path)) return send(200,{removed:messages.deleteLabel(path.split('/')[2])});

@@ -27,3 +27,8 @@ test('Purchase value comes from an explicit business total, never a quantity, sh
  assert.equal(labelClosingValue([out('Total: Rp100.000 atau Rp200.000')]),null);
  assert.equal(labelClosingValue([out('COD: Rp0')]),null);
 });
+test('verified phone aliases attach the same native label to an LID conversation without duplicates',()=>{
+ const db=new DatabaseSync(':memory:'),s=openBusinessLabels(db,{aliases:()=>['628000000000@s.whatsapp.net']});
+ s.edit('default',{id:'7',name:'Penting',color:11});s.associate('default',{type:'add',association:{type:'label_jid',chatId:'628000000000@s.whatsapp.net',labelId:'7'}});
+ assert.equal(s.forChat('default','123@lid')[0].name,'Penting');assert.deepEqual(s.forChat('n2','123@lid'),[]);db.close();
+});

@@ -9,7 +9,7 @@ import { rankKnowledge } from '../../shared/cspoint/knowledge.mjs';
 import { parseTariffText, resolveShipping } from '../../shared/cspoint/shipping.mjs';
 import { confirmedOrder } from '../../shared/cspoint/confirmed-order.mjs';
 import { greetingCode } from '../../shared/cspoint/ctwa-codes.mjs';
-import { labelClosingValue } from '../../shared/cspoint/label-closing.mjs';
+import { labelClosingDetails } from '../../shared/cspoint/label-closing.mjs';
 
 type Bindings = {DB: D1Database; SESSION_SECRET?: string; AUTH_RATE: RateLimit};
 type Variables = {workspaceId: string; userId: string};
@@ -231,7 +231,8 @@ export function createCsPoint(cipher: Cipher, onQrLead:(context:any,workspace:st
     const thread:ThreadItem[]=input.thread.map((m:any)=>({id:text(m.id,100,'ID pesan',true),text:text(m.text,4000,'Pesan'),outgoing:m.outgoing===true||m.outgoing===1,source:m.source==='cs'?'cs':m.source==='ai'?'ai':'unknown'}));
     const greeting=thread.find(m=>!m.outgoing&&greetingCode(m.text))??thread.find(m=>!m.outgoing);
     const lead=await onQrLead(c,workspace,{name:text(input.name,120,'Nama'),phone,ctwa_clid:null,greeting:greeting?.text??'',message_id:greeting?`${instance}:${greeting.id}`:''});
-    return c.json(await onLabelClosing(c,workspace,lead.id,{instance,labelId,value:labelClosingValue(thread)}));
+    const details=labelClosingDetails(thread);
+    return c.json(await onLabelClosing(c,workspace,lead.id,{instance,labelId,value:details?.value??null,confirmation_key:details?.messageId?`${instance}:${details.messageId}`:null}));
   });
   bridge.post('/:workspace/reply',async c=>{
     const workspace=c.req.param('workspace'),config=await settings(c,workspace),provided=c.req.header('Authorization')?.replace(/^Bearer /,'')??'';
