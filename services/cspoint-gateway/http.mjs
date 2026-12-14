@@ -4,7 +4,7 @@ import { normalizeWaPhone, resolveWaJid } from './vendor/phone.mjs';
 import { readConversation } from './vendor/read-receipts.mjs';
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
-export function createGateway({ workspace, token, messages, numbers, qrImage, state, sendText }) {
+export function createGateway({ workspace, token, messages, numbers, qrImage, state, sendText, businessLabels }) {
   return createServer(async (req, res) => {
     const send = (status, payload) => {res.writeHead(status, {'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(payload));};
     const auth = Buffer.from(req.headers.authorization?.replace(/^Bearer /,'') || '');
@@ -30,9 +30,11 @@ export function createGateway({ workspace, token, messages, numbers, qrImage, st
       if (method==='GET' && path==='/qr') {const number=selected();if(!number.qr) return send(409,{error:'QR belum tersedia. Hubungkan nomor lalu muat ulang.'});return send(200,{image:await qrImage(number.qr)});}
       if (method==='POST' && path==='/connect') {const number=selected();await number.request();return send(200,number.view());}
       if (method==='POST' && path==='/disconnect') {if(input.confirm!=='PUTUSKAN')throw fail('Ketik PUTUSKAN untuk memutus nomor.');return send(200,await numbers.disconnect(selected().id));}
-      if (method==='GET' && path==='/conversations') return send(200,messages.list().map(row=>({...row,aiPaused:state.paused(row.instance,row.jid)})));
+      if (method==='GET' && path==='/conversations') return send(200,messages.list().map(row=>({...row,...(businessLabels?{labels:businessLabels.forChat(row.instance,row.jid)}:{}),aiPaused:state.paused(row.instance,row.jid)})));
       if (method==='GET' && path==='/messages') {const {jid,instance}=conversation();return send(200,messages.thread(jid,instance));}
-      if (method==='GET' && path==='/labels') return send(200,messages.labels());
+      if (method==='GET' && path==='/labels') return send(200,businessLabels?businessLabels.list():messages.labels());
+      if(businessLabels&&method==='POST'&&path==='/labels/sync'){const n=selected();await n.syncBusinessLabels(!businessLabels.synced(n.id));businessLabels.markSynced(n.id);return send(200,{synced:true,labels:businessLabels.list().length});}
+      if(businessLabels&&((path==='/labels'&&method==='POST')||(path.startsWith('/labels/')&&method==='DELETE')||path==='/conversations/labels'))throw fail('Ubah label asli melalui WhatsApp Bisnis. Dashboard hanya menampilkan hasil sinkronisasi.',409);
       if (method==='POST' && path==='/labels') return send(200,messages.saveLabel(input));
       if (method==='DELETE' && /^\/labels\/[a-zA-Z0-9-]{1,64}$/.test(path)) return send(200,{removed:messages.deleteLabel(path.split('/')[2])});
       if (method==='POST' && path==='/conversations/labels') {const {jid,instance}=conversation();messages.setLabels(jid,input.labelIds,instance);return send(200,{saved:true});}

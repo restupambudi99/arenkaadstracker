@@ -9,6 +9,7 @@ import { rankKnowledge } from '../../shared/cspoint/knowledge.mjs';
 import { parseTariffText, resolveShipping } from '../../shared/cspoint/shipping.mjs';
 import { confirmedOrder } from '../../shared/cspoint/confirmed-order.mjs';
 import { greetingCode } from '../../shared/cspoint/ctwa-codes.mjs';
+import { labelClosingValue } from '../../shared/cspoint/label-closing.mjs';
 
 type Bindings = {DB: D1Database; SESSION_SECRET?: string; AUTH_RATE: RateLimit};
 type Variables = {workspaceId: string; userId: string};
@@ -93,7 +94,7 @@ function errorHandler(error: Error, c: C) {
   return c.json({error:error instanceof HTTPException?error.message:'Modul CSPoint gagal memproses permintaan.'},error instanceof HTTPException?error.status:500);
 }
 
-export function createCsPoint(cipher: Cipher, onQrLead:(context:any,workspace:string,input:QrLeadInput)=>Promise<{id:string;created:boolean}> = async()=>{throw new HTTPException(503,{message:'Penerimaan lead WhatsApp belum tersedia.'})}, onQrOrder:(context:any,workspace:string,leadId:string,order:any)=>Promise<unknown> = async()=>null) {
+export function createCsPoint(cipher: Cipher, onQrLead:(context:any,workspace:string,input:QrLeadInput)=>Promise<{id:string;created:boolean}> = async()=>{throw new HTTPException(503,{message:'Penerimaan lead WhatsApp belum tersedia.'})}, onQrOrder:(context:any,workspace:string,leadId:string,order:any)=>Promise<unknown> = async()=>null, onLabelClosing:(context:any,workspace:string,leadId:string,input:any)=>Promise<unknown> = async()=>null) {
   const api = new Hono<{Bindings:Bindings;Variables:Variables}>();
   const bridge = new Hono<{Bindings:Bindings;Variables:Variables}>();
   api.onError(errorHandler);
@@ -190,7 +191,7 @@ export function createCsPoint(cipher: Cipher, onQrLead:(context:any,workspace:st
     return c.json({deleted:true});
   });
 
-  const allowed: Record<string,string[]>={numbers:['GET','POST'],status:['GET'],qr:['GET'],connect:['POST'],disconnect:['POST'],conversations:['GET'],messages:['GET'],send:['POST'],labels:['GET','POST'],'conversations/labels':['POST'],'conversations/read':['POST'],'conversations/unread':['POST'],'conversations/ai':['POST']};
+  const allowed: Record<string,string[]>={numbers:['GET','POST'],status:['GET'],qr:['GET'],connect:['POST'],disconnect:['POST'],conversations:['GET'],messages:['GET'],send:['POST'],labels:['GET','POST'],'labels/sync':['POST'],'conversations/labels':['POST'],'conversations/read':['POST'],'conversations/unread':['POST'],'conversations/ai':['POST']};
   api.all('/gateway/*',async c=>{
     const path=c.req.path.split('/gateway/')[1]??'';
     if (!(allowed[path]?.includes(c.req.method) || (c.req.method==='DELETE' && /^labels\/[a-zA-Z0-9-]{1,64}$/.test(path)))) throw new HTTPException(404,{message:'Operasi gateway tidak tersedia.'});
@@ -217,6 +218,20 @@ export function createCsPoint(cipher: Cipher, onQrLead:(context:any,workspace:st
     if(ctwa&&(ctwa.length>500||/[\u0000-\u001f\u007f]/.test(ctwa)))throw new HTTPException(400,{message:'ctwa_clid tidak valid.'});
     const result=await onQrLead(c,workspace,{name,phone,ctwa_clid:ctwa||null,greeting:text(input.greeting,4000,'Greeting'),message_id:text(input.message_id,160,'ID pesan')});
     return c.json(result,result.created?201:200);
+  });
+  bridge.post('/:workspace/label-closing',async c=>{
+    const workspace=c.req.param('workspace'),config=await settings(c,workspace),provided=c.req.header('Authorization')?.replace(/^Bearer /,'')??'';
+    if(!config.gateway_token_cipher||!provided)return c.json({error:'Tidak diizinkan.'},401);
+    const expected=await cipher.decrypt(config.gateway_token_cipher,secret(c)),hash=async(s:string)=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));
+    const [a,b]=await Promise.all([hash(expected),hash(provided)]);if(a.some((v,i)=>v!==b[i]))return c.json({error:'Tidak diizinkan.'},401);
+    if(!(await c.env.AUTH_RATE.limit({key:`cs-label:${workspace}`})).success)return c.json({error:'Batas sinkronisasi label tercapai.'},429);
+    const input=await body(c),instance=instanceId(input.instance),labelId=text(input.label_id,100,'ID label',true),labelName=text(input.label_name,100,'Label',true),phone=text(input.phone,30,'Nomor',true);
+    if(labelName.trim().toLocaleLowerCase('id-ID')!=='penting')throw new HTTPException(400,{message:'Label bukan konfirmasi closing.'});
+    if(!/^[1-9]\d{7,14}$/.test(phone)||!Array.isArray(input.thread)||input.thread.length>30)throw new HTTPException(400,{message:'Data closing tidak valid.'});
+    const thread:ThreadItem[]=input.thread.map((m:any)=>({id:text(m.id,100,'ID pesan',true),text:text(m.text,4000,'Pesan'),outgoing:m.outgoing===true||m.outgoing===1,source:m.source==='cs'?'cs':m.source==='ai'?'ai':'unknown'}));
+    const greeting=thread.find(m=>!m.outgoing&&greetingCode(m.text))??thread.find(m=>!m.outgoing);
+    const lead=await onQrLead(c,workspace,{name:text(input.name,120,'Nama'),phone,ctwa_clid:null,greeting:greeting?.text??'',message_id:greeting?`${instance}:${greeting.id}`:''});
+    return c.json(await onLabelClosing(c,workspace,lead.id,{instance,labelId,value:labelClosingValue(thread)}));
   });
   bridge.post('/:workspace/reply',async c=>{
     const workspace=c.req.param('workspace'),config=await settings(c,workspace),provided=c.req.header('Authorization')?.replace(/^Bearer /,'')??'';

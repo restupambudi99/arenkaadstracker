@@ -176,6 +176,9 @@ test('QR greeting creates ad Lead and confirmed AI order sends one hashed Purcha
     assert.equal(sqlite.prepare('SELECT value FROM leads WHERE id=?').get(lead.id).value,100000);
     assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM meta_capi_events WHERE workspace_id='b'").get().n,0);
     assert.equal((await request('/cspoint-bridge/b/reply',{user:null,method:'POST',headers:{Authorization:'Bearer '+token},body})).status,401);
+    const labeled=await request('/cspoint-bridge/a/label-closing',{user:null,method:'POST',headers:{Authorization:'Bearer '+token},body:{...body,label_id:'7',label_name:'penting'}});
+    assert.equal(labeled.status,200);assert.equal((await labeled.json()).complete,true);await Promise.all(pending);
+    assert.equal(payloads.filter(p=>p.data[0].event_name==='Purchase').length,1,'label after AI must reuse the existing Purchase');
   }finally{globalThis.fetch=prior;sqlite.close();}
 });
 
@@ -240,4 +243,27 @@ test('summary filters every metric by local lead cohort and exposes complete mon
  const empty=await(await request('/api/summary?from=2025-11-01&to=2025-11-30')).json();assert.equal(empty.leads,0);assert.equal(empty.daily.length,30);assert.ok(empty.daily.every(r=>r.leads===0));
  for(const query of ['from=2026-02-30&to=2026-03-01','from=2026-02-02&to=2026-01-01','from=2024-01-01&to=2026-12-31','offset=999'])assert.equal((await request('/api/summary?'+query)).status,400);
  assert.equal((await request(path,{user:null})).status,401);const other=await(await request(path,{user:'b'})).json();assert.equal(other.leads,1);assert.equal(other.revenue,999000);assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM leads').get().n,6);sqlite.close();
+});
+
+test('native important label closes independently from AI, waits for money and deduplicates Purchase',async()=>{
+ const {sqlite,request,cs,pending}=fixture(),token='fixture-label-gateway-token-long',prior=globalThis.fetch,purchases=[];
+ globalThis.fetch=async(url,options)=>{assert.ok(String(url).includes('graph.facebook.com'));const p=JSON.parse(options.body);purchases.push(p);return Response.json({events_received:1,fbtrace_id:'label-test'});};
+ try{
+  await cs('/settings',{method:'PUT',body:{gateway_url:'https://wa.arenka.biz.id',gateway_token:token}});
+  await request('/api/meta-capi/settings',{method:'PUT',body:{pixel_id:'123456789',access_token:'fixture-meta-secret',auto_lead:false,auto_purchase:true,consent:true}});
+  const send=(body,workspace='a')=>request('/cspoint-bridge/'+workspace+'/label-closing',{user:null,method:'POST',headers:{Authorization:'Bearer '+token},body});
+  const base={instance:'default',label_id:'7',label_name:'penting',phone:'628000000001',name:'Fixture',thread:[{id:'g',outgoing:false,text:'Halo AdsKyV1'}]};
+  assert.equal((await send(base,'b')).status,401);
+  assert.equal((await send({...base,label_name:'Label lokal'})).status,400);
+  let r=await send(base);assert.equal(r.status,200);assert.equal((await r.json()).reason,'waiting_verified_total');assert.equal(purchases.length,0);
+  const final={...base,thread:[...base.thread,{id:'total',outgoing:true,text:'Jumlah: 20 pcs\nTotal COD: Rp159.000',source:'cs'}]};
+  for(let i=0;i<2;i++){r=await send(final);assert.equal(r.status,200,await r.clone().text());assert.equal((await r.json()).complete,true);}
+  await Promise.all(pending);
+  assert.equal(purchases.length,1);assert.equal(purchases[0].data[0].event_name,'Purchase');assert.equal(purchases[0].data[0].custom_data.value,159000);assert.equal(purchases[0].data[0].custom_data.ad_code,'ADSKYV1');
+  assert.ok(!JSON.stringify(purchases).includes(base.phone));
+  const lead=sqlite.prepare("SELECT * FROM leads WHERE workspace_id='a'").get();assert.equal(lead.status,'Closing');assert.equal(lead.value,159000);
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM events WHERE event_name='Closing'").get().n,1);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM wa_business_closings').get().n,1);
+  assert.equal(sqlite.prepare('SELECT status FROM meta_capi_events').get().status,'sent');
+ }finally{globalThis.fetch=prior;sqlite.close();}
 });

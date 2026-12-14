@@ -101,23 +101,47 @@ async function queueOrderPurchase(c:any,wid:string,order:any){
   if(!lead.phone)return false;
   const eventId=`arenka-ctwa-${order.id}-Purchase`,payload=await buildMetaEvent({...lead,value:order.value,ctwa_clid:null},'Purchase',{...settings,include_ctwa_clid:0},eventId);
   payload.data[0].custom_data={currency:settings.currency,value:order.value,order_id:order.id,content_name:order.product_name,num_items:order.quantity,...(order.ad_code?{ad_code:order.ad_code}:{})};
-  const result=await c.env.DB.prepare("INSERT OR IGNORE INTO meta_capi_events(id,workspace_id,lead_id,event_name,event_id,payload) VALUES(?,?,?,'Purchase',?,?)").bind(id(),wid,lead.id,eventId,JSON.stringify(payload)).run();
+  const result=await c.env.DB.prepare("INSERT OR IGNORE INTO meta_capi_events(id,workspace_id,lead_id,event_name,event_id,payload) SELECT ?,?,?,'Purchase',?,? WHERE NOT EXISTS(SELECT 1 FROM wa_business_closings WHERE workspace_id=? AND lead_id=? AND value IS NOT NULL)").bind(id(),wid,lead.id,eventId,JSON.stringify(payload),wid,lead.id).run();
   if(result.meta.changes)c.executionCtx.waitUntil(deliverMetaEvent(c,wid,eventId,settings.pixel_id,settings.access_token_cipher,payload));
   return !!result.meta.changes;
 }
 async function recordConfirmedOrder(c:any,wid:string,leadId:string,input:any){
+  const human=await c.env.DB.prepare('SELECT meta_event_id FROM wa_business_closings WHERE workspace_id=? AND lead_id=? AND value=? AND meta_event_id IS NOT NULL LIMIT 1').bind(wid,leadId,input.value).first();
+  if(human)return {recorded:true,meta_queued:false,reason:'already_confirmed_by_business_label'};
   const lead=await c.env.DB.prepare("SELECT ctwa_clid,ctwa_ad_code FROM leads WHERE id=? AND workspace_id=?").bind(leadId,wid).first();
   if(!lead||!lead.ctwa_clid&&!lead.ctwa_ad_code)return {recorded:false,reason:'no_ad_attribution'};
   const orderId=id(),now=new Date().toISOString();
   await c.env.DB.batch([
-    c.env.DB.prepare("INSERT OR IGNORE INTO ctwa_orders(id,workspace_id,lead_id,ctwa_clid,ad_code,product_name,quantity,value,address,confirmed_at,confirmation_key,origin) VALUES(?,?,?,?,?,?,?,?,?,?,?,'ai')").bind(orderId,wid,leadId,lead.ctwa_clid??'',lead.ctwa_ad_code,input.product_name,input.quantity,input.value,input.address,now,input.confirmation_key),
+    c.env.DB.prepare("INSERT OR IGNORE INTO ctwa_orders(id,workspace_id,lead_id,ctwa_clid,ad_code,product_name,quantity,value,address,confirmed_at,confirmation_key,origin) SELECT ?,?,?,?,?,?,?,?,?,?,?,'ai' WHERE NOT EXISTS(SELECT 1 FROM wa_business_closings WHERE workspace_id=? AND lead_id=? AND value IS NOT NULL)").bind(orderId,wid,leadId,lead.ctwa_clid??'',lead.ctwa_ad_code,input.product_name,input.quantity,input.value,input.address,now,input.confirmation_key,wid,leadId),
     c.env.DB.prepare("UPDATE leads SET name=?,address=?,status='Closing',value=value+?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND workspace_id=? AND EXISTS(SELECT 1 FROM ctwa_orders WHERE id=? AND workspace_id=?)").bind(input.name,input.address,input.value,leadId,wid,orderId,wid),
     c.env.DB.prepare("INSERT INTO events(id,workspace_id,lead_id,event_name,source,payload) SELECT ?,?,?,'Closing','WhatsApp QR',? WHERE EXISTS(SELECT 1 FROM ctwa_orders WHERE id=? AND workspace_id=?)").bind(id(),wid,leadId,JSON.stringify({order_id:orderId,ad_code:lead.ctwa_ad_code,origin:'ai_confirmed',value:input.value}),orderId,wid),
   ]);
   const order=await c.env.DB.prepare("SELECT * FROM ctwa_orders WHERE workspace_id=? AND lead_id=? AND confirmation_key=?").bind(wid,leadId,input.confirmation_key).first();
+  if(!order)return {recorded:true,meta_queued:false,reason:'human_label_has_priority'};
   const metaQueued=await queueOrderPurchase(c,wid,order);
   if(order.id===orderId)emitWorkspaceEvent(c,wid,'lead.closed',{id:leadId,status:'Closing',source:'WhatsApp QR',value:input.value,ad_code:lead.ctwa_ad_code});
   return {recorded:true,order_id:order.id,meta_queued:metaQueued};
+}
+async function recordBusinessLabelClosing(c:any,wid:string,leadId:string,input:any){
+  const inserted=await c.env.DB.prepare('INSERT OR IGNORE INTO wa_business_closings(workspace_id,lead_id,instance,label_id,value) VALUES(?,?,?,?,?)').bind(wid,leadId,input.instance,input.labelId,input.value).run();
+  if(input.value)await c.env.DB.prepare('UPDATE wa_business_closings SET value=COALESCE(value,?) WHERE workspace_id=? AND lead_id=? AND instance=? AND label_id=?').bind(input.value,wid,leadId,input.instance,input.labelId).run();
+  const previous=await c.env.DB.prepare("SELECT event_id,status FROM meta_capi_events WHERE workspace_id=? AND lead_id=? AND event_name='Purchase' ORDER BY created_at DESC LIMIT 1").bind(wid,leadId).first();
+  const order=await c.env.DB.prepare("SELECT value FROM ctwa_orders WHERE workspace_id=? AND lead_id=? AND confirmed_at IS NOT NULL ORDER BY created_at DESC LIMIT 1").bind(wid,leadId).first();
+  const lead=await c.env.DB.prepare('SELECT * FROM leads WHERE workspace_id=? AND id=?').bind(wid,leadId).first();
+  const value=order?.value>0?order.value:input.value??(lead.status==='Closing'&&lead.value>0?lead.value:null);
+  await c.env.DB.prepare("UPDATE leads SET status='Closing',updated_at=CURRENT_TIMESTAMP WHERE workspace_id=? AND id=?").bind(wid,leadId).run();
+  if(inserted.meta.changes)await c.env.DB.prepare("INSERT INTO events(id,workspace_id,lead_id,event_name,source,payload) VALUES(?,?,?,'Closing','WhatsApp QR',?)").bind(id(),wid,leadId,JSON.stringify({origin:'whatsapp_business_label',label:'penting'})).run();
+  if(previous){await c.env.DB.prepare('UPDATE wa_business_closings SET meta_event_id=?,value=COALESCE(?,value),updated_at=CURRENT_TIMESTAMP WHERE workspace_id=? AND lead_id=? AND instance=? AND label_id=?').bind(previous.event_id,value,wid,leadId,input.instance,input.labelId).run();return {complete:true,reason:'purchase_'+previous.status};}
+  if(!value)return {complete:false,reason:'waiting_verified_total'};
+  const settings=await metaSettings(c.env.DB,wid);
+  if(!settings?.consent_at||!settings.auto_purchase||!settings.pixel_id||!settings.access_token_cipher)return {complete:false,reason:'meta_not_configured'};
+  const eventId=`arenka-wa-label-${leadId}-Purchase`,payload=await buildMetaEvent({...lead,value},'Purchase',settings,eventId);
+  payload.data[0].custom_data={...(payload.data[0].custom_data as object),...(lead.ctwa_ad_code?{ad_code:lead.ctwa_ad_code}:{}),confirmation_source:'whatsapp_business_label'};
+  const saved=await c.env.DB.prepare("INSERT OR IGNORE INTO meta_capi_events(id,workspace_id,lead_id,event_name,event_id,payload) SELECT ?,?,?,'Purchase',?,? WHERE NOT EXISTS(SELECT 1 FROM meta_capi_events WHERE workspace_id=? AND lead_id=? AND event_name='Purchase')").bind(id(),wid,leadId,eventId,JSON.stringify(payload),wid,leadId).run();
+  const accepted=await c.env.DB.prepare("SELECT event_id FROM meta_capi_events WHERE workspace_id=? AND lead_id=? AND event_name='Purchase' ORDER BY created_at DESC LIMIT 1").bind(wid,leadId).first();
+  await c.env.DB.prepare('UPDATE wa_business_closings SET value=?,meta_event_id=?,updated_at=CURRENT_TIMESTAMP WHERE workspace_id=? AND lead_id=? AND instance=? AND label_id=?').bind(value,accepted.event_id,wid,leadId,input.instance,input.labelId).run();
+  if(saved.meta.changes){await c.env.DB.prepare('UPDATE leads SET value=CASE WHEN value=0 THEN ? ELSE value END WHERE workspace_id=? AND id=?').bind(value,wid,leadId).run();c.executionCtx.waitUntil(deliverMetaEvent(c,wid,eventId,settings.pixel_id,settings.access_token_cipher,payload));}
+  return {complete:true,reason:'purchase_queued'};
 }
 const csPoint = createCsPoint({ encrypt: encryptSecret, decrypt: decryptSecret },async(c:any,wid:string,input:{name:string;phone:string;ctwa_clid:string|null;greeting:string;message_id:string})=>{
   const phone='+'+input.phone,existing=await c.env.DB.prepare("SELECT id,ctwa_clid,ctwa_ad_code FROM leads WHERE workspace_id=? AND phone IN (?,?) ORDER BY first_seen LIMIT 1").bind(wid,input.phone,phone).first();
@@ -133,7 +157,7 @@ const csPoint = createCsPoint({ encrypt: encryptSecret, decrypt: decryptSecret }
   }
   await queueMetaEvent(c,wid,{...saved,ctwa_clid:saved.ctwa_clid??input.ctwa_clid,ctwa_ad_code:adCode},'ViewContent',{eventId:`arenka-qr-${saved.id}-${adCode??'direct'}-ViewContent`});
   return {id:saved.id,created:!existing};
-},recordConfirmedOrder);
+},recordConfirmedOrder,recordBusinessLabelClosing);
 const googleSheets=createGoogleSheets({encrypt:encryptSecret,decrypt:decryptSecret});
 app.route("/cspoint-bridge", csPoint.bridge);
 

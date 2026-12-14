@@ -61,3 +61,6 @@ Balasan manual tidak lagi auto-pause AI; echo ponsel terbaru dikenali sebagai CS
 
 ## 8 Desember 2026 — Enam chat AI diaktifkan kembali
 Izin spesifik pemilik diterima. Tepat 6 jeda lama dilepas melalui API resmi; hasil verifikasi 0 paused dari 53 percakapan. Gateway connected dan uji internal AI 200/reply nonkosong. Tidak mengirim pesan WhatsApp atau replay histori. Tidak ada deploy/kode baru. Detail docs/AI_ADMIN_COLLAB_2026-12-08.md. Notion tertunda akses; checkpoint Git pengganti.
+
+## 14 Desember 2026 — Label WhatsApp asli dan closing admin (checkpoint)
+Implementasi labels.edit/association, dashboard label native, bridge penting→Closing/Purchase dan dedupe selesai; 40 tes/build lulus. Migration 0032 remote dan Worker 0f8892d6-5e28-4edb-8a27-17c372ed9c23 diterapkan. Gateway backup/deploy masih berlangsung; label/Meta produksi belum diverifikasi. Fallback tetap aktif/uji 200; log WA menunjukkan putus kode 500. Detail docs/WHATSAPP_BUSINESS_LABELS_2026-12-14.md. Notion perlu sinkronisasi, sebelumnya object_not_found.

@@ -9,12 +9,14 @@ import {openNumbers} from './vendor/wa-numbers.mjs';
 import {createGateway} from './http.mjs';
 import {openAutomation,createResponder,outgoingSource} from './automation.mjs';
 import {createWaVersion} from './wa-version.mjs';
+import {openBusinessLabels} from './business-labels.mjs';
 
 const {GATEWAY_TOKEN:token,ARENKA_WORKSPACE_ID:workspace,ARENKA_ORIGIN:origin}=process.env;
 if (!token || token.length<32 || !workspace || !origin || new URL(origin).protocol!=='https:') throw new Error('Set GATEWAY_TOKEN (32+ characters), ARENKA_WORKSPACE_ID and ARENKA_ORIGIN (HTTPS).');
 const data=resolve(process.env.DATA_DIR||'./data');
 await mkdir(data,{recursive:true,mode:0o700});
 const dbPath=join(data,'cspoint.sqlite'),messages=openMessages(dbPath),db=new DatabaseSync(dbPath),state=openAutomation(db);
+const businessLabels=openBusinessLabels(db);
 db.exec('CREATE TABLE IF NOT EXISTS arenka_identity(id INTEGER PRIMARY KEY CHECK(id=1),workspace TEXT NOT NULL)');
 db.exec('CREATE TABLE IF NOT EXISTS arenka_phone_links(instance TEXT NOT NULL,jid TEXT NOT NULL,phone TEXT NOT NULL,PRIMARY KEY(instance,jid))');
 db.prepare('INSERT OR IGNORE INTO arenka_identity VALUES(1,?)').run(workspace);
@@ -46,7 +48,23 @@ const respond=createResponder({state,messages,sendText,callReply:async(instance,
   return typeof result.reply==='string'?result.reply:null;
 },onError:()=>console.error('AI reply failed; inspect provider configuration. Message was not automatically retried.')});
 const waVersion=createWaVersion({lookup:fetchLatestWaWebVersion,fallback:DEFAULT_CONNECTION_CONFIG.version});
+let syncingClosings=false;
+async function syncClosings(){
+  if(syncingClosings)return;syncingClosings=true;
+  try{for(const row of businessLabels.pending()){
+    let phone=row.jid.endsWith('@s.whatsapp.net')?row.jid.split('@')[0]:db.prepare('SELECT phone FROM arenka_phone_links WHERE instance=? AND jid=?').get(row.instance,row.jid)?.phone;
+    if(!phone&&row.jid.endsWith('@lid')){try{const pn=await numbers.get(row.instance).socket?.signalRepository?.lidMapping?.getPNForLID(row.jid);if(pn&&/^[1-9]\d{7,14}@s\.whatsapp\.net$/.test(pn)){phone=pn.split('@')[0];db.prepare('INSERT INTO arenka_phone_links VALUES(?,?,?) ON CONFLICT(instance,jid) DO UPDATE SET phone=excluded.phone').run(row.instance,row.jid,phone);}}catch{}}
+    if(!phone){businessLabels.finish(row,{reason:'waiting_phone_mapping'});continue;}
+    const thread=messages.thread(row.jid,row.instance).slice(-30);
+    try{
+      const response=await fetch(`${origin.replace(/\/$/,'')}/cspoint-bridge/${encodeURIComponent(workspace)}/label-closing`,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({instance:row.instance,label_id:row.label_id,label_name:row.name,phone,name:thread.findLast(m=>!m.outgoing)?.name??'',thread:thread.map(m=>({id:m.id,text:m.text,outgoing:!!m.outgoing,source:m.source}))})});
+      businessLabels.finish(row,response.ok?await response.json():{reason:'bridge_http_'+response.status});
+    }catch{businessLabels.finish(row,{reason:'bridge_unreachable'});}
+  }}finally{syncingClosings=false;}
+}
 const numbers=await openNumbers({sessionDir:join(data,'session'),makeSocket:async auth=>makeWASocket({auth,version:await waVersion.get(),logger,markOnlineOnConnect:false,syncFullHistory:false}),onVersionRejected:()=>waVersion.invalidate(),useAuth:useMultiFileAuthState,closeCodes:DisconnectReason,messages,
+  onLabelEdit(number,label){businessLabels.edit(number.id,label);},
+  onLabelAssociation(number,event){businessLabels.associate(number.id,event);},
   onMessages(number,current,batch) {
     for(const message of batch) {
       const jid=message.key?.remoteJid,content=normalizeMessageContent(message.message),text=content?.conversation||content?.extendedTextMessage?.text;
@@ -57,13 +75,15 @@ const numbers=await openNumbers({sessionDir:join(data,'session'),makeSocket:asyn
       const source=outgoing?outgoingSource(messages,number.id,jid,message.key.id,timestamp):'unknown';
       const saved={id:message.key.id,jid,text:text.slice(0,4000),name:message.pushName||'',outgoing,status:message.status,timestamp,instance:number.id,source:source||'unknown'};
       const fresh=messages.add(saved);
+      if(fresh)businessLabels.refresh(number.id,jid);
       if(fresh&&!outgoing&&Math.abs(Date.now()-timestamp)<120000)void reportIncomingLead(number,jid,message).catch(error=>console.warn('Incoming lead sync failed',error instanceof Error?error.name:'unknown'));
       if(fresh&&!outgoing&&!numbers.owns(jid)&&Math.abs(Date.now()-timestamp)<120000)void respond(number,current,saved);
     }
-  },onOpen() {},
+  },onOpen(number){void number.syncBusinessLabels(!businessLabels.synced(number.id)).then(()=>businessLabels.markSynced(number.id)).catch(()=>console.error('Business label sync failed; retry from dashboard.'));},
 });
-const server=createGateway({workspace,token,messages,numbers,qrImage:QRCode.toDataURL,state,sendText});
+const closingTimer=setInterval(()=>void syncClosings(),15000);
+const server=createGateway({workspace,token,messages,numbers,qrImage:QRCode.toDataURL,state,sendText,businessLabels});
 server.requestTimeout=30000;
 server.listen(Number(process.env.PORT||18181),process.env.HOST||'127.0.0.1',()=>console.log('Arenka QR gateway listening.'));
 void numbers.start();
-for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{numbers.close();server.close(()=>{messages.close();db.close();process.exit(0);});setTimeout(()=>process.exit(0),3000).unref();});
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{clearInterval(closingTimer);numbers.close();server.close(()=>{messages.close();db.close();process.exit(0);});setTimeout(()=>process.exit(0),3000).unref();});
