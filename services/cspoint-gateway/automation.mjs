@@ -17,24 +17,39 @@ export function openAutomation(db) {
 }
 
 // One queue per number + conversation. A failed/uncertain send is never retried automatically.
-export function createResponder({state,messages,callReply,sendText,onError=()=>{}}) {
+export function createResponder({state,messages,callReply,sendText,onError=()=>{},record=()=>{},sleep=ms=>new Promise(r=>setTimeout(r,ms))}) {
   const queues=new Map();
   return (number,current,incoming)=>{
     const key=number.id+':'+incoming.jid;
     const task=(queues.get(key)||Promise.resolve()).then(async()=>{
       if(!state.claim(number.id,incoming.id))return;
+      const trace=(stage,code='',duration=null)=>record(number.id,incoming.id,stage,code,duration);
+      trace('claimed');
       const active=()=>{
         const latest=messages.thread(incoming.jid,number.id).at(-1);
         return number.socket===current&&number.status==='connected'&&!state.paused(number.id,incoming.jid)&&latest?.id===incoming.id;
       };
-      if(!active()) {state.finish(number.id,incoming.id,'skipped');return;}
+      if(!active()) {state.finish(number.id,incoming.id,'skipped');trace('skipped','inactive_or_superseded');return;}
+      let sending=false;
       try {
         const thread=messages.thread(incoming.jid,number.id).slice(-30);
-        const reply=await callReply(number.id,thread);
-        if(!reply || !active()) {state.finish(number.id,incoming.id,'skipped');return;}
+        let reply;
+        for(let attempt=0;attempt<3;attempt++){
+          if(!active())break;
+          const started=Date.now();trace('model_request',String(attempt+1));
+          try{reply=await callReply(number.id,thread);trace('model_response',reply?'text':'disabled',Date.now()-started);break;}
+          catch(error){
+            trace('model_error',error?.code||'bridge_error',Date.now()-started);
+            if(!error?.retryable||attempt===2)throw error;
+            trace('retry_wait',String(attempt+1));await sleep(1000*4**attempt);
+          }
+        }
+        if(!reply || !active()) {state.finish(number.id,incoming.id,'skipped');trace('skipped',reply?'superseded':'disabled_or_inactive');return;}
+        sending=true;trace('send_started');
         await sendText(number,incoming.jid,reply,'ai');
         state.finish(number.id,incoming.id,'sent');
-      } catch(error) {state.finish(number.id,incoming.id,'failed');onError(error);}
+        trace('sent');
+      } catch(error) {state.finish(number.id,incoming.id,'failed');trace(sending?'send_uncertain':'failed',error?.code||'pipeline_error');onError(error);}
     }).catch(onError).finally(()=>{if(queues.get(key)===task)queues.delete(key);});
     queues.set(key,task);
     return task;

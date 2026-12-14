@@ -141,7 +141,7 @@ export function openMessages(path) {
         WHERE m.rowid=(SELECT n.rowid FROM messages n WHERE n.instance=m.instance AND n.jid=m.jid ORDER BY n.timestamp DESC,n.rowid DESC LIMIT 1)
         ORDER BY m.timestamp DESC LIMIT 200`).all();
       const labels = db.prepare('SELECT c.instance,c.jid,l.* FROM conversation_labels_scoped c JOIN inbox_labels l ON l.id=c.label_id ORDER BY l.name').all();
-      return rows.map(row => ({ ...row, labels: labels.filter(label => label.instance === row.instance && label.jid === row.jid).map(({ instance, jid, ...label }) => label) }));
+      return rows.map(row => ({ ...row,aiReplied:!!db.prepare("SELECT 1 FROM messages WHERE instance=? AND jid=? AND outgoing=1 AND source='ai' LIMIT 1").get(row.instance,row.jid), labels: labels.filter(label => label.instance === row.instance && label.jid === row.jid).map(({ instance, jid, ...label }) => label) }));
     },
     thread(jid, instance = 'default') {
       return db.prepare(`SELECT m.*,COALESCE(s.status,0) AS status FROM

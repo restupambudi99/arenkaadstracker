@@ -8,7 +8,7 @@ const slotOf = id => (id === 'default' ? 1 : Number(id.slice(1)));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // One linked device per slot. 'default' keeps the original session folder, so the existing number needs no new scan.
-export async function openNumbers({ sessionDir, makeSocket, useAuth, closeCodes, messages, onMessages, onOpen, onContacts = () => {}, onLabelEdit = () => {}, onLabelAssociation = () => {}, onVersionRejected = () => {}, logoutTimeout = 10000 }) {
+export async function openNumbers({ sessionDir, makeSocket, useAuth, closeCodes, messages, onMessages, onOpen, onConnection = () => {}, onContacts = () => {}, onLabelEdit = () => {}, onLabelAssociation = () => {}, onVersionRejected = () => {}, logoutTimeout = 10000 }) {
   const backupDir = process.env.SESSION_BACKUP_DIR || join(sessionDir, '..', 'session-backups');
   const numbersDir = join(sessionDir, '..', 'numbers');
   const slots = new Map();
@@ -21,14 +21,14 @@ export async function openNumbers({ sessionDir, makeSocket, useAuth, closeCodes,
   }
 
   function createNumber(id, dir) {
-    let auth, socket = null, retry = null, attempt = 0, generation = 0;
+    let auth, socket = null, retry = null, attempt = 0, generation = 0, probeFailures=0;
     const scheduleRetry = delay => {
       if (stopping) return;
       clearTimeout(retry);
       retry = setTimeout(() => { retry = null; number.connect(); }, delay);
     };
     const number = {
-      id, slot: slotOf(id), label: `Nomor ${slotOf(id)}`, status: 'idle', qr: null, connectedAt: null, lastClose: null, notice: '', busy: false,
+      id, slot: slotOf(id), label: `Nomor ${slotOf(id)}`, status: 'idle', qr: null, connectedAt: null, lastClose: null, notice: '', busy: false, lastProbe:null,
       get socket() { return socket; },
       get phone() { return userOf(auth?.state.creds?.me?.id); },
       get lid() { return userOf(auth?.state.creds?.me?.lid); },
@@ -39,9 +39,24 @@ export async function openNumbers({ sessionDir, makeSocket, useAuth, closeCodes,
         if(snapshot)await auth.state.keys.set({'app-state-sync-version':{regular:null}});
         await socket.resyncAppState(['regular'],false);
       },
+      async probe(){
+        const current=socket,started=Date.now();let ok=false;
+        try{if(number.status!=='connected'||!current)throw new Error('Not connected');
+          const reply=await current.query({tag:'iq',attrs:{to:'s.whatsapp.net',type:'get',xmlns:'w:p'},content:[{tag:'ping',attrs:{}}]},8000);
+          ok=socket===current&&reply?.attrs?.type==='result';
+        }catch{}
+        const result={ok,at:Date.now(),durationMs:Date.now()-started};
+        if(socket===current){number.lastProbe=result;probeFailures=ok?0:probeFailures+1;
+          if(current&&number.status==='connected'&&number.hasSession&&probeFailures>=2){
+            number.detach();retire(current);number.status='disconnected';
+            number.lastClose={code:408,at:Date.now(),reason:'transport-probe-failed'};
+            onConnection(number,'disconnected',408);scheduleRetry(2000);
+          }
+        }return result;
+      },
 
       view() {
-        return { id, label: number.label, phone: number.phone, status: number.status, connectedAt: number.connectedAt, lastClose: number.lastClose, hasSession: number.hasSession, retryPending: Boolean(retry), notice: number.notice };
+        return { id, label: number.label, phone: number.phone, status: number.status, connectedAt: number.connectedAt, lastClose: number.lastClose, hasSession: number.hasSession, retryPending: Boolean(retry), notice: number.notice,transportProbe:number.lastProbe,buffering:socket?.ev.isBuffering?.()??false };
       },
 
       // Stops the socket without touching the session on disk.
@@ -131,12 +146,15 @@ export async function openNumbers({ sessionDir, makeSocket, useAuth, closeCodes,
           if (update.qr) { number.qr = update.qr; number.status = 'awaiting_scan'; }
 
           if (update.connection === 'open') {
+            probeFailures=0;
+            number.lastProbe=null;
             number.qr = null;
             number.status = 'connected';
             number.connectedAt = Date.now();
             attempt = 0;
             number.lastClose = null;
             console.error(`WhatsApp connection open (${id})`);
+            onConnection(number,'connected',null);
             // Two slots on one phone would answer every customer twice.
             const twin = list().find(other => other !== number && other.hasSession && other.phone === number.phone);
             if (twin) {
@@ -153,6 +171,7 @@ export async function openNumbers({ sessionDir, makeSocket, useAuth, closeCodes,
             number.lastClose = { code, at: Date.now(), reason: String(reason).slice(0, 200) };
             if (code === 405) onVersionRejected();
             console.error(`WhatsApp connection closed (${id}): code=${code ?? 'unknown'} message=${String(reason).slice(0, 200)}`);
+            onConnection(number,'disconnected',code);
             // The stream is already closed here. Calling end() again would send an extra
             // close frame and can make WhatsApp unlink the freshly paired device.
             try { current.ev.removeAllListeners(); } catch {}

@@ -126,6 +126,7 @@ test('CSPoint QR bridge creates an idempotent lead and stores only within author
   assert.equal(response.status,201,await response.clone().text());
   const created=await response.json();assert.equal(created.created,true);
   const duplicate=await request('/cspoint-bridge/a/lead',{user:null,method:'POST',headers:{Authorization:'Bearer '+token},body:{name:'QR Test',phone:'628123456789'}});assert.equal(duplicate.status,200);assert.equal((await duplicate.json()).created,false);
+  const nullableClid=await request('/cspoint-bridge/a/lead',{user:null,method:'POST',headers:{Authorization:'Bearer '+token},body:{name:'QR Test',phone:'628123456789',ctwa_clid:null}});assert.equal(nullableClid.status,200,'a real gateway message without a CTWA click ID must not be rejected');
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM leads WHERE workspace_id=?').get('a').n,1);assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM leads WHERE workspace_id=?').get('b').n,0);
   assert.equal(sqlite.prepare('SELECT ctwa_clid FROM leads WHERE workspace_id=?').get('a').ctwa_clid,'clid-123');
   assert.equal((await request('/cspoint-bridge/b/lead',{user:null,method:'POST',headers:{Authorization:'Bearer '+token},body:{name:'Cross',phone:'628123456789'}})).status,401);

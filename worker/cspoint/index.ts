@@ -66,10 +66,10 @@ async function records(c: C, kind: Kind, workspace = c.get('workspaceId')) {
 }
 async function provider(c: C, cipher: Cipher, config: Settings, path: string, payload?: unknown) {
   if (!config.router_url || !config.api_key_cipher) throw new HTTPException(409,{message:'Simpan URL dan API key 9Router terlebih dahulu.'});
-  const response = await fetch(config.router_url+path,{method:payload?'POST':'GET',redirect:'manual',signal:AbortSignal.timeout(25000),headers:{Authorization:`Bearer ${await cipher.decrypt(config.api_key_cipher,secret(c))}`,'Content-Type':'application/json'},...(payload?{body:JSON.stringify(payload)}:{})}).catch(()=>{throw new HTTPException(502,{message:'9Router tidak dapat dihubungi.'})});
-  if (!response.ok) throw new HTTPException(502,{message:response.status===401?'API key 9Router ditolak.':response.status===404?`Model atau combo "${config.model}" tidak tersedia di 9Router (404). Buka Pengaturan CSPoint, muat daftar model, lalu pilih nama yang tersedia.`:`9Router mengembalikan status ${response.status}.`});
+  const response = await fetch(config.router_url+path,{method:payload?'POST':'GET',redirect:'manual',signal:AbortSignal.timeout(25000),headers:{Authorization:`Bearer ${await cipher.decrypt(config.api_key_cipher,secret(c))}`,'Content-Type':'application/json'},...(payload?{body:JSON.stringify(payload)}:{})}).catch(()=>{throw Object.assign(new HTTPException(502,{message:'9Router tidak dapat dihubungi.'}),{pipelineCode:'provider_transport',retryable:true})});
+  if (!response.ok) throw Object.assign(new HTTPException(502,{message:response.status===401?'API key 9Router ditolak.':response.status===404?`Model atau combo "${config.model}" tidak tersedia di 9Router (404). Buka Pengaturan CSPoint, muat daftar model, lalu pilih nama yang tersedia.`:`9Router mengembalikan status ${response.status}.`}),{pipelineCode:`provider_http_${response.status}`,retryable:[408,429,500,502,503,504].includes(response.status)});
   const raw = await responseText(response,250000);
-  try { return JSON.parse(raw); } catch { throw new HTTPException(502,{message:'Respons 9Router bukan JSON.'}); }
+  try { return JSON.parse(raw); } catch { throw Object.assign(new HTTPException(502,{message:'Respons 9Router bukan JSON.'}),{pipelineCode:'provider_invalid_json',retryable:true}); }
 }
 async function draft(c: C, cipher: Cipher, workspace: string, instance: string, thread: ThreadItem[]) {
   const config = await settings(c,workspace);
@@ -82,7 +82,7 @@ async function draft(c: C, cipher: Cipher, workspace: string, instance: string, 
     router:{complete:async(messages:unknown)=>{
       const response = await provider(c,cipher,config,'/chat/completions',{model:config.model,messages,temperature:0.3,max_tokens:800});
       const output = response.choices?.[0]?.message?.content;
-      if (typeof output!=='string' || !output.trim() || output.length>16000 || response.choices?.[0]?.finish_reason==='length') throw new HTTPException(502,{message:'Model tidak mengembalikan balasan teks yang lengkap.'});
+      if (typeof output!=='string' || !output.trim() || output.length>16000 || response.choices?.[0]?.finish_reason==='length') throw Object.assign(new HTTPException(502,{message:'Model tidak mengembalikan balasan teks yang lengkap.'}),{pipelineCode:'provider_invalid_content',retryable:true});
       return output.trim();
     }},
   });
@@ -91,7 +91,9 @@ async function draft(c: C, cipher: Cipher, workspace: string, instance: string, 
   return {reply:result.text.slice(0,4000),guarded:!!result.guarded,model:config.model,order};
 }
 function errorHandler(error: Error, c: C) {
-  return c.json({error:error instanceof HTTPException?error.message:'Modul CSPoint gagal memproses permintaan.'},error instanceof HTTPException?error.status:500);
+  const detail=error as Error&{pipelineCode?:string;retryable?:boolean};
+  if(detail.pipelineCode)console.error(JSON.stringify({event:'ai_provider_error',code:detail.pipelineCode,retryable:!!detail.retryable}));
+  return c.json({error:error instanceof HTTPException?error.message:'Modul CSPoint gagal memproses permintaan.',...(detail.pipelineCode?{code:detail.pipelineCode,retryable:!!detail.retryable}:{})},error instanceof HTTPException?error.status:500);
 }
 
 export function createCsPoint(cipher: Cipher, onQrLead:(context:any,workspace:string,input:QrLeadInput)=>Promise<{id:string;created:boolean}> = async()=>{throw new HTTPException(503,{message:'Penerimaan lead WhatsApp belum tersedia.'})}, onQrOrder:(context:any,workspace:string,leadId:string,order:any)=>Promise<unknown> = async()=>null, onLabelClosing:(context:any,workspace:string,leadId:string,input:any)=>Promise<unknown> = async()=>null) {
@@ -191,7 +193,7 @@ export function createCsPoint(cipher: Cipher, onQrLead:(context:any,workspace:st
     return c.json({deleted:true});
   });
 
-  const allowed: Record<string,string[]>={numbers:['GET','POST'],status:['GET'],qr:['GET'],connect:['POST'],disconnect:['POST'],conversations:['GET'],messages:['GET'],send:['POST'],labels:['GET','POST'],'labels/sync':['POST'],'conversations/labels':['POST'],'conversations/read':['POST'],'conversations/unread':['POST'],'conversations/ai':['POST']};
+  const allowed: Record<string,string[]>={health:['GET'],numbers:['GET','POST'],status:['GET'],qr:['GET'],connect:['POST'],disconnect:['POST'],conversations:['GET'],messages:['GET'],send:['POST'],labels:['GET','POST'],'labels/sync':['POST'],'conversations/labels':['POST'],'conversations/read':['POST'],'conversations/unread':['POST'],'conversations/ai':['POST']};
   api.all('/gateway/*',async c=>{
     const path=c.req.path.split('/gateway/')[1]??'';
     if (!(allowed[path]?.includes(c.req.method) || (c.req.method==='DELETE' && /^labels\/[a-zA-Z0-9-]{1,64}$/.test(path)))) throw new HTTPException(404,{message:'Operasi gateway tidak tersedia.'});
@@ -214,7 +216,7 @@ export function createCsPoint(cipher: Cipher, onQrLead:(context:any,workspace:st
     if(!(await c.env.AUTH_RATE.limit({key:`cs-lead:${workspace}`})).success)return c.json({error:'Batas permintaan tercapai.'},429);
     const input=await body(c),name=text(input.name,120,'Nama'),rawPhone=text(input.phone,30,'Nomor WhatsApp',true).replace(/[ +()-]/g,''),phone=rawPhone.startsWith('0')?'62'+rawPhone.slice(1):rawPhone;
     if(!/^[1-9]\d{7,14}$/.test(phone))throw new HTTPException(400,{message:'Nomor WhatsApp tidak valid.'});
-    const ctwa=text(input.ctwa_clid,500,'ctwa_clid');
+    const ctwa=text(input.ctwa_clid??undefined,500,'ctwa_clid');
     if(ctwa&&(ctwa.length>500||/[\u0000-\u001f\u007f]/.test(ctwa)))throw new HTTPException(400,{message:'ctwa_clid tidak valid.'});
     const result=await onQrLead(c,workspace,{name,phone,ctwa_clid:ctwa||null,greeting:text(input.greeting,4000,'Greeting'),message_id:text(input.message_id,160,'ID pesan')});
     return c.json(result,result.created?201:200);

@@ -83,3 +83,20 @@ test('business label events are forwarded only by the current socket and snapsho
  await n.syncBusinessLabels(true);assert.deepEqual(writes,[{'app-state-sync-version':{regular:null}}]);assert.deepEqual(sync,[[['regular'],false]]);
  const old=n.detach();old.ev.emit('labels.edit',{id:'8',name:'stale'});assert.equal(edits.length,1);
 });
+
+test('transport health requires an actual WhatsApp ping response, not the connected flag',async t=>{
+ const socket=mockSocket();let fail=false;
+ socket.query=async(node,timeout)=>{assert.equal(node.attrs.xmlns,'w:p');assert.equal(timeout,8000);if(fail)throw new Error('timeout');return {attrs:{type:'result'}};};
+ const numbers=await setup(t,async()=>socket),number=numbers.get('default');await number.connect();socket.ev.emit('connection.update',{connection:'open'});
+ assert.equal((await number.probe()).ok,true);fail=true;assert.equal((await number.probe()).ok,false);assert.equal(number.view().transportProbe.ok,false);
+ assert.equal(number.status,'connected','a failed health probe must not log out or erase the session');
+});
+
+test('two failed transport probes reconnect a paired socket without deleting or reloading credentials',async t=>{
+ const socket=mockSocket();socket.query=async()=>{throw new Error('timeout');};let loads=0;
+ const numbers=await setup(t,async()=>socket,{useAuth:async()=>{loads++;return {state:{creds:{registered:true}},saveCreds:async()=>{}};}}),number=numbers.get('default');
+ await number.connect();socket.ev.emit('connection.update',{connection:'open'});
+ await number.probe();assert.equal(number.status,'connected');await number.probe();
+ assert.equal(number.status,'disconnected');assert.equal(number.view().retryPending,true);assert.equal(number.lastClose.reason,'transport-probe-failed');
+ assert.equal(number.hasSession,true);assert.equal(loads,1);assert.equal(socket.ended,1);
+});

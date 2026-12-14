@@ -4,7 +4,7 @@ import { normalizeWaPhone, resolveWaJid } from './vendor/phone.mjs';
 import { readConversation } from './vendor/read-receipts.mjs';
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
-export function createGateway({ workspace, token, messages, numbers, qrImage, state, sendText, businessLabels }) {
+export function createGateway({ workspace, token, messages, numbers, qrImage, state, sendText, businessLabels, pipeline }) {
   return createServer(async (req, res) => {
     const send = (status, payload) => {res.writeHead(status, {'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(payload));};
     const auth = Buffer.from(req.headers.authorization?.replace(/^Bearer /,'') || '');
@@ -19,6 +19,7 @@ export function createGateway({ workspace, token, messages, numbers, qrImage, st
       if (!input || typeof input!=='object' || Array.isArray(input)) throw fail('JSON tidak valid.');
       const method=req.method,path=url.pathname;
       const selected=()=>numbers.get(url.searchParams.get('number') || input.instance || 'default');
+      if(method==='GET'&&path==='/health'&&pipeline)return send(200,pipeline.health(numbers));
       const conversation=()=>{
         const jid=input.jid||url.searchParams.get('jid'),instance=input.instance||url.searchParams.get('instance')||'default';
         if (typeof jid!=='string' || !messages.hasConversation(jid,instance)) throw fail('Percakapan tidak ditemukan.',404);
