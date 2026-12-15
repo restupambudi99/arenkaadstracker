@@ -10,7 +10,7 @@ export async function sha256(value:string) {
   return Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 async function hashOptional(value:string|undefined|null) {return value?.trim()?sha256(value.trim().toLowerCase()):undefined;}
-export async function buildMetaEvent(lead:MetaLead,eventName:'Lead'|'ViewContent'|'Purchase',settings:MetaSettings,eventId:string,testCode?:string) {
+export async function buildMetaEvent(lead:MetaLead,eventName:'Lead'|'ViewContent'|'Purchase'|'AddToCart',settings:MetaSettings,eventId:string,testCode?:string) {
   const name=lead.name.trim().split(/\s+/),email=await hashOptional(lead.email),phone=await hashOptional(lead.phone?.replace(/\D/g,''));
   const user_data:Record<string,string>={external_id:await sha256(lead.id)};
   if(email)user_data.em=email;
@@ -19,6 +19,7 @@ export async function buildMetaEvent(lead:MetaLead,eventName:'Lead'|'ViewContent
   if(name.length>1)user_data.ln=await sha256(name.slice(1).join(' '));
   if(settings.include_ctwa_clid&&lead.ctwa_clid)user_data.ctwa_clid=lead.ctwa_clid;
   const event:Record<string,unknown>={event_name:eventName,event_time:Math.floor(Date.now()/1000),event_id:eventId,action_source:'chat',user_data};
+  if(eventName==='AddToCart')event.custom_data={currency:'IDR'};
   if(eventName==='Purchase')event.custom_data={currency:settings.currency,value:Math.max(0,Number(lead.value)||0)};
   return {data:[event],...(testCode?{test_event_code:testCode}:{})};
 }

@@ -28,3 +28,8 @@ test('Meta delivery records accepted events and safely handles rejected delivery
   const network=await sendMetaEvent({pixelId:'123456',token:'fixture-token',payload:{data:[]},fetcher:async()=>{throw new Error('private network detail')}});
   assert.equal(network.errorCode,'network_error');assert.ok(!JSON.stringify(network).includes('private network detail'));
 });
+
+test('coded CTWA AddToCart retains attribution and never invents a COD amount',async()=>{
+ const p=await buildMetaEvent({id:'qa',name:'QA',phone:'628000000000',email:null,value:999999,source:'WhatsApp QR',ctwa_clid:'test-click'},'AddToCart',{pixel_id:'1',currency:'USD',include_ctwa_clid:1},'stable-cart');
+ assert.equal(p.data[0].event_name,'AddToCart');assert.equal(p.data[0].event_id,'stable-cart');assert.equal(p.data[0].user_data.ctwa_clid,'test-click');assert.deepEqual(p.data[0].custom_data,{currency:'IDR'});
+});
